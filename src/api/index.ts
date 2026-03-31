@@ -1,5 +1,10 @@
 import { Album, AlbumSearchItem, SearchSong, Song } from '../types';
 
+type RequestOptions = {
+  signal?: AbortSignal;
+};
+const REQUEST_TIMEOUT_MS = 12000;
+
 const BASE_URL = 'https://saavn.sumit.co';
 
 /** True when `fetch` failed before a response (offline, DNS, etc.). */
@@ -15,12 +20,38 @@ export const isNetworkFailure = (error: unknown): boolean => {
   );
 };
 
-const fetchJson = async <T>(url: string): Promise<T> => {
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Request failed: ${response.status}`);
+const fetchJson = async <T>(url: string, options?: RequestOptions): Promise<T> => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const externalSignal = options?.signal;
+
+  const handleExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timeoutId);
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', handleExternalAbort, { once: true });
+    }
   }
-  return (await response.json()) as T;
+
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) {
+      throw new Error(`Request failed: ${response.status}`);
+    }
+    return (await response.json()) as T;
+  } catch (error) {
+    if (controller.signal.aborted && !(externalSignal?.aborted)) {
+      throw new Error('Request timeout');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', handleExternalAbort);
+    }
+  }
 };
 
 type RawAlbumSearchResult = {
@@ -56,7 +87,8 @@ const normalizeAlbumSearchResult = (album: RawAlbumSearchResult): AlbumSearchIte
 export const searchSongs = async (
   query: string,
   page: number = 1,
-  languageIds?: string[]
+  languageIds?: string[],
+  options?: RequestOptions
 ) => {
   const langSegment = languageIds?.length
     ? ` ${languageQuerySegment(languageIds)}`
@@ -72,23 +104,28 @@ export const searchSongs = async (
     `${BASE_URL}/api/search/songs?query=${encodeURIComponent(
       `${query}${langSegment}`
     )}&page=${page}&limit=20`
-  );
+  , options);
 };
 
-export const getSongById = async (id: string) => {
-  return fetchJson<{ success: boolean; data: Song[] }>(`${BASE_URL}/api/songs/${id}`);
+export const getSongById = async (id: string, options?: RequestOptions) => {
+  return fetchJson<{ success: boolean; data: Song[] }>(`${BASE_URL}/api/songs/${id}`, options);
 };
 
-export const getSongByIdCached = async (id: string) => {
-  // Intentionally avoid persisting full song payloads to storage.
-  // Keep cache lightweight by only caching metadata elsewhere (Home latest songs list).
-  return getSongById(id);
+export const getSongByIdCached = async (id: string, options?: RequestOptions) => {
+  // Keep detail fetches uncached so we only retain lightweight metadata elsewhere.
+  return getSongById(id, options);
 };
 
-export const getAlbumById = async (id: string) => {
+export const getAlbumById = async (id: string, options?: RequestOptions) => {
   return fetchJson<{ success: boolean; data: Album & { songs?: Song[] } }>(
-    `${BASE_URL}/api/albums?id=${id}`
+    `${BASE_URL}/api/albums?id=${id}`,
+    options
   );
+};
+
+export const getAlbumByIdCached = async (id: string, options?: RequestOptions) => {
+  // Album detail responses can be large; avoid caching full payloads in memory.
+  return getAlbumById(id, options);
 };
 
 export const getSongSuggestions = async (id: string) => {
@@ -125,7 +162,11 @@ export const getLatestSongs = async (languageIds: string[]) => {
   return response.data.results;
 };
 
-export const getLatestAlbums = async (languageIds: string[], page: number = 1) => {
+export const getLatestAlbums = async (
+  languageIds: string[],
+  page: number = 1,
+  options?: RequestOptions
+) => {
   const year = new Date().getFullYear();
   const lang = languageQuerySegment(languageIds);
   const response = await fetchJson<{
@@ -138,7 +179,7 @@ export const getLatestAlbums = async (languageIds: string[], page: number = 1) =
     `${BASE_URL}/api/search/albums?query=${encodeURIComponent(
       `${year} new ${lang} albums`
     )}&page=${page}&limit=12`
-  );
+  , options);
   return response.data.results.map(normalizeAlbumSearchResult);
 };
 
@@ -147,7 +188,8 @@ const ALBUM_LIMIT = 12;
 
 export const getMostLikedAlbums = async (
   languageIds: string[],
-  page: number = 1
+  page: number = 1,
+  options?: RequestOptions
 ) => {
   const lang = languageQuerySegment(languageIds);
   const response = await fetchJson<{
@@ -157,13 +199,14 @@ export const getMostLikedAlbums = async (
     `${BASE_URL}/api/search/albums?query=${encodeURIComponent(
       `most liked ${lang} albums`
     )}&page=${page}&limit=${ALBUM_LIMIT}`
-  );
+  , options);
   return response.data.results.map(normalizeAlbumSearchResult);
 };
 
 export const getTrendingAlbums = async (
   languageIds: string[],
-  page: number = 1
+  page: number = 1,
+  options?: RequestOptions
 ) => {
   const lang = languageQuerySegment(languageIds);
   const response = await fetchJson<{
@@ -173,11 +216,15 @@ export const getTrendingAlbums = async (
     `${BASE_URL}/api/search/albums?query=${encodeURIComponent(
       `trending ${lang} albums`
     )}&page=${page}&limit=${ALBUM_LIMIT}`
-  );
+  , options);
   return response.data.results.map(normalizeAlbumSearchResult);
 };
 
-export const getOldAlbums = async (languageIds: string[], page: number = 1) => {
+export const getOldAlbums = async (
+  languageIds: string[],
+  page: number = 1,
+  options?: RequestOptions
+) => {
   const lang = languageQuerySegment(languageIds);
   const response = await fetchJson<{
     success: boolean;
@@ -186,7 +233,7 @@ export const getOldAlbums = async (languageIds: string[], page: number = 1) => {
     `${BASE_URL}/api/search/albums?query=${encodeURIComponent(
       `old ${lang} albums`
     )}&page=${page}&limit=${ALBUM_LIMIT}`
-  );
+  , options);
   return response.data.results.map(normalizeAlbumSearchResult);
 };
 
@@ -241,7 +288,8 @@ export const getOldSongs = async (
 export const getCategoryAlbums = async (
   languageIds: string[],
   categoryPhrase: string,
-  page: number = 1
+  page: number = 1,
+  options?: RequestOptions
 ) => {
   const lang = languageQuerySegment(languageIds);
   const response = await fetchJson<{
@@ -251,14 +299,15 @@ export const getCategoryAlbums = async (
     `${BASE_URL}/api/search/albums?query=${encodeURIComponent(
       `${categoryPhrase} ${lang} albums`
     )}&page=${page}&limit=${ALBUM_LIMIT}`
-  );
+  , options);
   return response.data.results.map(normalizeAlbumSearchResult);
 };
 
 export const searchAlbums = async (
   query: string,
   page: number = 1,
-  languageIds?: string[]
+  languageIds?: string[],
+  options?: RequestOptions
 ) => {
   const langSegment = languageIds?.length
     ? ` ${languageQuerySegment(languageIds)}`
@@ -274,7 +323,7 @@ export const searchAlbums = async (
     `${BASE_URL}/api/search/albums?query=${encodeURIComponent(
       `${query}${langSegment}`
     )}&page=${page}&limit=${ALBUM_LIMIT}`
-  );
+  , options);
   return {
     ...response,
     data: {
@@ -284,7 +333,11 @@ export const searchAlbums = async (
   };
 };
 
-export const searchArtists = async (query: string, page: number = 1) => {
+export const searchArtists = async (
+  query: string,
+  page: number = 1,
+  options?: RequestOptions
+) => {
   return fetchJson<{
     success: boolean;
     data: {
@@ -297,6 +350,7 @@ export const searchArtists = async (query: string, page: number = 1) => {
       }>;
     };
   }>(
-    `${BASE_URL}/api/search/artists?query=${encodeURIComponent(query)}&page=${page}&limit=20`
+    `${BASE_URL}/api/search/artists?query=${encodeURIComponent(query)}&page=${page}&limit=20`,
+    options
   );
 };

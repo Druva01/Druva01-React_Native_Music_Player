@@ -6,6 +6,7 @@ import TrackPlayer, {
   Event,
   State,
 } from 'react-native-track-player';
+import AppErrorBoundary from './src/components/AppErrorBoundary';
 import RootNavigator from './src/navigation/RootNavigator';
 import { usePlayerStore } from './src/store/playerStore';
 import { useQueueStore } from './src/store/queueStore';
@@ -16,6 +17,7 @@ import { Song } from './src/types';
 import { enableFreeze, enableScreens } from 'react-native-screens';
 
 const RECENTLY_PLAYED_SONGS_KEY = 'lokal_music_recently_played_songs_v1';
+const PLAYBACK_PROGRESS_KEY = 'lokal_music_playback_progress_v1';
 
 enableScreens(true);
 enableFreeze(true);
@@ -59,11 +61,41 @@ async function setupPlayer() {
         Capability.Pause,
         Capability.SkipToNext,
       ],
+      progressUpdateEventInterval: 2,
     });
   } catch (e) {
     console.log('TrackPlayer options error:', e);
   }
 }
+
+const restorePersistedProgress = async () => {
+  try {
+    const raw = await AsyncStorage.getItem(PLAYBACK_PROGRESS_KEY);
+    if (!raw) {
+      return;
+    }
+
+    const parsed = JSON.parse(raw) as {
+      trackId?: string;
+      position?: number;
+    };
+    const savedTrackId = parsed?.trackId;
+    const savedPosition = Number(parsed?.position ?? 0);
+
+    if (!savedTrackId || !Number.isFinite(savedPosition) || savedPosition <= 1) {
+      return;
+    }
+
+    const activeTrack = await TrackPlayer.getActiveTrack();
+    if (!activeTrack || activeTrack.id !== savedTrackId) {
+      return;
+    }
+
+    await TrackPlayer.seekTo(savedPosition);
+  } catch (error) {
+    console.warn('Playback progress restore failed', error);
+  }
+};
 
 export default function App() {
   const loadPersistedQueue = useQueueStore((state) => state.loadPersistedQueue);
@@ -72,14 +104,31 @@ export default function App() {
   const hydratePlaylists = usePlaylistsStore((state) => state.hydrate);
 
   useEffect(() => {
+    let cancelled = false;
     const initializeApp = async () => {
       await setupPlayer();
+      if (cancelled) {
+        return;
+      }
       // Load offline library before queue so downloads stay visible even if queue restore fails offline.
       await hydrateOfflineLibrary();
+      if (cancelled) {
+        return;
+      }
       await hydrateFavorites();
+      if (cancelled) {
+        return;
+      }
       await hydratePlaylists();
+      if (cancelled) {
+        return;
+      }
       try {
         await loadPersistedQueue();
+        if (cancelled) {
+          return;
+        }
+        await restorePersistedProgress();
       } catch (e) {
         console.warn('Persisted queue restore failed', e);
       }
@@ -114,10 +163,15 @@ export default function App() {
     );
 
     return () => {
+      cancelled = true;
       playbackStateSubscription.remove();
       activeTrackSubscription.remove();
     };
   }, [loadPersistedQueue, hydrateOfflineLibrary, hydrateFavorites, hydratePlaylists]);
 
-  return <RootNavigator />;
+  return (
+    <AppErrorBoundary>
+      <RootNavigator />
+    </AppErrorBoundary>
+  );
 }

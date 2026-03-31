@@ -1,12 +1,14 @@
 import React from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { View, Text, TouchableOpacity, StyleSheet, FlatList, Image } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, FlatList } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import AppImage from '../components/AppImage';
 import { RootTabScreenNavigationProp } from '../navigation/RootNavigator';
 import { useFavoritesStore } from '../store/favoritesStore';
 import { useQueueStore } from '../store/queueStore';
 import { usePlayerStore } from '../store/playerStore';
 import { Song } from '../types';
+import { getArtistsText } from '../utils/media';
 import { sanitizeSongTitle } from '../utils/sanitizeSongTitle';
 
 type NavigationProp = RootTabScreenNavigationProp<'Favorites'>;
@@ -18,17 +20,7 @@ const FavoritesScreen: React.FC = () => {
   const replaceQueueAndPlay = useQueueStore((state) => state.replaceQueueAndPlay);
   const setCurrentSong = usePlayerStore((state) => state.setCurrentSong);
 
-  const getImageUrl = (song: Song) =>
-    song.image?.find((img) => img.quality === '500x500')?.url ??
-    song.image?.find((img) => img.quality === '500x500')?.link ??
-    song.image?.find((img) => img.quality === '150x150')?.url ??
-    song.image?.find((img) => img.quality === '150x150')?.link ??
-    song.image?.[0]?.url ??
-    song.image?.[0]?.link;
-
-  const getArtists = (song: Song) =>
-    song.artists?.primary?.map((artist) => artist.name).filter(Boolean).join(', ') ||
-    'Unknown Artist';
+  const getArtists = (song: Song) => getArtistsText(song.artists?.primary);
 
   const handlePlayFavorite = async (song: Song) => {
     const startIndex = favoriteSongs.findIndex((item) => item.id === song.id);
@@ -51,18 +43,13 @@ const FavoritesScreen: React.FC = () => {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => {
-          const imageUrl = getImageUrl(item);
           return (
             <TouchableOpacity
               style={styles.songRow}
               onPress={() => void handlePlayFavorite(item)}
               activeOpacity={0.88}
             >
-              {imageUrl ? (
-                <Image source={{ uri: imageUrl }} style={styles.songArt} />
-              ) : (
-                <View style={styles.songArt} />
-              )}
+              <AppImage images={item.image} style={styles.songArt} />
               <View style={styles.songInfo}>
                 <Text style={styles.songName} numberOfLines={1}>
                   {sanitizeSongTitle(item.name)}

@@ -2,16 +2,17 @@ import React, { memo } from 'react';
 import {
   View,
   Text,
-  Image,
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
+import AppImage from './AppImage';
 import { usePlayerStore } from '../store/playerStore';
 import { RootStackParamList } from '../navigation/RootNavigator';
 import TrackPlayer, { usePlaybackState, State } from 'react-native-track-player';
 import { sanitizeSongTitle } from '../utils/sanitizeSongTitle';
+import { getArtistsText } from '../utils/media';
 
 type NavigationProp = StackNavigationProp<RootStackParamList>;
 
@@ -23,14 +24,7 @@ const MiniPlayer: React.FC = () => {
 
   if (!currentSong) return null;
 
-  const imageUrl =
-    currentSong.image?.find((img) => img.quality === '150x150')?.url ??
-    currentSong.image?.find((img) => img.quality === '150x150')?.link ??
-    currentSong.image?.[0]?.url ??
-    currentSong.image?.[0]?.link;
-
-  const artistText =
-    currentSong.artists?.primary?.map((a) => a.name).join(', ') || 'Unknown Artist';
+  const artistText = getArtistsText(currentSong.artists?.primary);
 
   const handlePlayPause = async () => {
     if (isPlaying) {
@@ -46,11 +40,7 @@ const MiniPlayer: React.FC = () => {
       onPress={() => navigation.navigate('Player')}
       activeOpacity={0.92}
     >
-      {imageUrl ? (
-        <Image source={{ uri: imageUrl }} style={styles.image} />
-      ) : (
-        <View style={styles.image} />
-      )}
+      <AppImage images={currentSong.image} style={styles.image} preferredQualities={['150x150']} />
       <View style={styles.info}>
         <Text style={styles.name} numberOfLines={1}>
           {sanitizeSongTitle(currentSong.name)}

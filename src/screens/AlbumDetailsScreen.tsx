@@ -1,8 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -11,10 +10,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
-import { getAlbumById, isNetworkFailure } from '../api';
+import { getAlbumByIdCached, isNetworkFailure } from '../api';
+import AppImage from '../components/AppImage';
+import StatusBanner from '../components/StatusBanner';
 import { RootStackParamList } from '../navigation/RootNavigator';
 import { useQueueStore } from '../store/queueStore';
 import { AlbumSearchItem, Song } from '../types';
+import { getUserFacingErrorMessage } from '../utils/errors';
+import { getArtistsText, getBestImageUrl } from '../utils/media';
 import { sanitizeSongTitle } from '../utils/sanitizeSongTitle';
 
 type AlbumDetailsRouteProp = RouteProp<RootStackParamList, 'AlbumDetails'>;
@@ -23,19 +26,8 @@ type AlbumDetailsNavigationProp = StackNavigationProp<
   'AlbumDetails'
 >;
 
-const getImageUrl = (
-  images?: { quality: string; link?: string; url?: string }[]
-) =>
-  images?.find((img) => img.quality === '500x500')?.url ??
-  images?.find((img) => img.quality === '500x500')?.link ??
-  images?.find((img) => img.quality === '150x150')?.url ??
-  images?.find((img) => img.quality === '150x150')?.link ??
-  images?.[0]?.url ??
-  images?.[0]?.link;
-
 const artistTextForSong = (song: Song, fallback: string) => {
-  const artists = song.artists?.primary?.map((artist) => artist.name).join(', ');
-  return artists || fallback || 'Unknown Artist';
+  return getArtistsText(song.artists?.primary, fallback);
 };
 
 const AlbumDetailsScreen: React.FC = () => {
@@ -50,19 +42,32 @@ const AlbumDetailsScreen: React.FC = () => {
   const [albumYear, setAlbumYear] = useState(album.year ?? '');
   const [albumArtists, setAlbumArtists] = useState(album.primaryArtists ?? '');
   const [albumImages, setAlbumImages] = useState(album.image);
+  const [startingSongId, setStartingSongId] = useState<string | null>(null);
+  const [screenMessage, setScreenMessage] = useState('');
+  const albumLoadRequestIdRef = useRef(0);
+  const albumLoadAbortRef = useRef<AbortController | null>(null);
 
+  const queue = useQueueStore((state) => state.queue);
+  const currentIndex = useQueueStore((state) => state.currentIndex);
+  const addManyToQueue = useQueueStore((state) => state.addManyToQueue);
   const replaceQueueAndPlay = useQueueStore((state) => state.replaceQueueAndPlay);
+  const playTrackAtIndex = useQueueStore((state) => state.playTrackAtIndex);
 
   useEffect(() => {
     let mounted = true;
+    const requestId = ++albumLoadRequestIdRef.current;
+    albumLoadAbortRef.current?.abort();
+    const controller = new AbortController();
+    albumLoadAbortRef.current = controller;
 
     const loadAlbum = async () => {
       try {
         setLoading(true);
-        const response = await getAlbumById(album.id);
+        setScreenMessage('');
+        const response = await getAlbumByIdCached(album.id, { signal: controller.signal });
         const albumData = response.data;
 
-        if (!mounted) {
+        if (!mounted || requestId !== albumLoadRequestIdRef.current) {
           return;
         }
 
@@ -81,14 +86,28 @@ const AlbumDetailsScreen: React.FC = () => {
         );
         setAlbumSongs(songs);
       } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') {
+          return;
+        }
         if (isNetworkFailure(error)) {
           navigation.replace('Offline');
         } else {
           console.warn('Album load error:', error);
+          setScreenMessage(
+            getUserFacingErrorMessage(
+              error,
+              'Album details could not be loaded right now. Please try again.'
+            )
+          );
         }
       } finally {
-        if (mounted) {
+        if (
+          mounted &&
+          requestId === albumLoadRequestIdRef.current &&
+          albumLoadAbortRef.current === controller
+        ) {
           setLoading(false);
+          albumLoadAbortRef.current = null;
         }
       }
     };
@@ -97,6 +116,7 @@ const AlbumDetailsScreen: React.FC = () => {
 
     return () => {
       mounted = false;
+      controller.abort();
     };
   }, [album.id, album.image, album.name, album.primaryArtists, album.year, navigation]);
 
@@ -105,22 +125,56 @@ const AlbumDetailsScreen: React.FC = () => {
       return;
     }
 
+    const selectedSong = albumSongs[startIndex];
+    if (!selectedSong) {
+      return;
+    }
+
     try {
+      albumLoadRequestIdRef.current += 1;
+      setScreenMessage('');
+      setStartingSongId(selectedSong.id);
       setStartingPlayback(true);
-      await replaceQueueAndPlay(albumSongs, startIndex);
+      const queueMatchesAlbum =
+        queue.length === albumSongs.length &&
+        queue.every((song, index) => song.id === albumSongs[index]?.id);
+
+      if (queueMatchesAlbum) {
+        const nextIndex = Math.max(0, Math.min(startIndex, albumSongs.length - 1));
+        if (nextIndex !== currentIndex) {
+          await playTrackAtIndex(nextIndex);
+        }
+        navigation.navigate('Player');
+        return;
+      }
+
+      const trailingQueue = [
+        ...albumSongs.slice(startIndex + 1),
+        ...albumSongs.slice(0, startIndex),
+      ];
+
+      await replaceQueueAndPlay([selectedSong], 0);
       navigation.navigate('Player');
+      void addManyToQueue(trailingQueue);
     } catch (error) {
       if (isNetworkFailure(error)) {
         navigation.replace('Offline');
       } else {
         console.warn('Album playback error:', error);
+        setScreenMessage(
+          getUserFacingErrorMessage(
+            error,
+            'Playback could not start right now. Please try again.'
+          )
+        );
       }
     } finally {
       setStartingPlayback(false);
+      setStartingSongId((current) => (current === selectedSong.id ? null : current));
     }
   };
 
-  const coverImage = useMemo(() => getImageUrl(albumImages), [albumImages]);
+  const coverImage = useMemo(() => getBestImageUrl(albumImages), [albumImages]);
   const albumMeta = [
     albumArtists || 'Album',
     albumSongs.length ? `${albumSongs.length} Songs` : '',
@@ -143,9 +197,13 @@ const AlbumDetailsScreen: React.FC = () => {
     <SafeAreaView style={styles.container}>
       <FlatList
         data={albumSongs}
-        keyExtractor={(item, index) => `${item.id}-${index}`}
+        keyExtractor={(item) => item.id}
         contentContainerStyle={styles.contentContainer}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews
         ListHeaderComponent={
           <View>
             <View style={styles.headerRow}>
@@ -159,15 +217,12 @@ const AlbumDetailsScreen: React.FC = () => {
             </View>
 
             <View style={styles.heroWrap}>
-              {coverImage ? (
-                <Image source={{ uri: coverImage }} style={styles.albumImage} />
-              ) : (
-                <View style={styles.albumImage} />
-              )}
+              <AppImage uri={coverImage} style={styles.albumImage} />
             </View>
 
             <Text style={styles.albumTitle}>{sanitizeSongTitle(albumName)}</Text>
             <Text style={styles.albumMeta}>{albumMeta}</Text>
+            <StatusBanner message={screenMessage} onDismiss={() => setScreenMessage('')} />
 
             <View style={styles.actionRow}>
               <TouchableOpacity style={styles.shuffleButton} activeOpacity={0.9}>
@@ -200,21 +255,21 @@ const AlbumDetailsScreen: React.FC = () => {
             activeOpacity={0.85}
             onPress={() => handlePlayAlbum(index)}
           >
-            {getImageUrl(item.image) ? (
-              <Image source={{ uri: getImageUrl(item.image) }} style={styles.songArtwork} />
-            ) : (
-              <View style={styles.songArtwork} />
-            )}
+            <AppImage images={item.image} style={styles.songArtwork} />
             <View style={styles.songInfo}>
               <Text style={styles.songName} numberOfLines={1}>
                 {sanitizeSongTitle(item.name)}
               </Text>
               <Text style={styles.songArtist} numberOfLines={1}>
-                {artistTextForSong(item, albumArtists)}
+                {startingSongId === item.id
+                  ? 'Starting playback...'
+                  : artistTextForSong(item, albumArtists)}
               </Text>
             </View>
             <TouchableOpacity style={styles.songPlayButton} onPress={() => handlePlayAlbum(index)}>
-              <Text style={styles.songPlayIcon}>▶</Text>
+              <Text style={styles.songPlayIcon}>
+                {startingSongId === item.id ? '...' : '▶'}
+              </Text>
             </TouchableOpacity>
             <Text style={styles.songMoreIcon}>⋮</Text>
           </TouchableOpacity>

@@ -104,6 +104,7 @@ interface QueueState {
   shuffleMode: boolean;
   repeatMode: 'off' | 'all' | 'one';
   addToQueue: (song: Song) => Promise<void>;
+  addManyToQueue: (songs: Song[]) => Promise<void>;
   /** Replace queue with songs and start playback at startIndex. */
   replaceQueueAndPlay: (songs: Song[], startIndex: number) => Promise<void>;
   /** Replace existing queue item with same id, or append; then play that index. */
@@ -193,6 +194,40 @@ export const useQueueStore = create<QueueState>((set, get) => ({
       } catch (error) {
         console.log('Add to queue error:', error);
       }
+    }
+  },
+
+  addManyToQueue: async (songs) => {
+    const existingQueue = get().queue;
+    const existingIds = new Set(existingQueue.map((song) => song.id));
+    const songsToAppend = songs.filter((song) => song?.id && !existingIds.has(song.id));
+
+    if (!songsToAppend.length) {
+      return;
+    }
+
+    const newQueue = [...existingQueue, ...songsToAppend];
+    set({ queue: newQueue });
+
+    await persistQueueState({
+      queue: newQueue,
+      currentIndex: get().currentIndex,
+      shuffleMode: get().shuffleMode,
+      repeatMode: get().repeatMode,
+    } satisfies PersistedQueueState);
+
+    const tracks = songsToAppend
+      .map(buildTrack)
+      .filter((track) => typeof track.url === 'string' && track.url.length > 0);
+
+    if (!tracks.length) {
+      return;
+    }
+
+    try {
+      await TrackPlayer.add(tracks);
+    } catch (error) {
+      console.log('Add many to queue error:', error);
     }
   },
 

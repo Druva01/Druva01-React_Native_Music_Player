@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import StatusBanner from '../components/StatusBanner';
 import SongCard from '../components/SongCard';
 import { MUSIC_LANGUAGES } from '../constants/languages';
 import { RootTabScreenNavigationProp } from '../navigation/RootNavigator';
@@ -23,10 +24,13 @@ import { usePlayerStore } from '../store/playerStore';
 import { useQueueStore } from '../store/queueStore';
 import { AlbumSearchItem, SearchSong, Song } from '../types';
 import { getSongByIdCached, isNetworkFailure, searchArtists, searchSongs } from '../api';
+import { getUserFacingErrorMessage } from '../utils/errors';
+import { getBestImageUrl } from '../utils/media';
 
 type NavigationProp = RootTabScreenNavigationProp<'Search'>;
 
 const RECENT_SEARCHES_KEY = 'lokal_music_recent_searches_v1';
+const PLAYBACK_CONTEXT_LIMIT = 30;
 
 const SearchScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
@@ -41,6 +45,13 @@ const SearchScreen: React.FC = () => {
   const [searchTab, setSearchTab] = useState<'Songs' | 'Artists' | 'Albums' | 'Folders'>('Songs');
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [artistImageByName, setArtistImageByName] = useState<Record<string, string>>({});
+  const [startingSongId, setStartingSongId] = useState<string | null>(null);
+  const [screenMessage, setScreenMessage] = useState('');
+  const searchRequestIdRef = useRef(0);
+  const artistImageRequestIdRef = useRef(0);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const songDetailsAbortRef = useRef<AbortController | null>(null);
+  const artistLookupAbortRef = useRef<AbortController | null>(null);
 
   const preferredLanguageIds = useLanguagePreferencesStore(
     (state) => state.preferredLanguageIds
@@ -49,6 +60,7 @@ const SearchScreen: React.FC = () => {
   const setCurrentSong = usePlayerStore((state) => state.setCurrentSong);
   const queue = useQueueStore((state) => state.queue);
   const addToQueue = useQueueStore((state) => state.addToQueue);
+  const addManyToQueue = useQueueStore((state) => state.addManyToQueue);
   const playTrackAtIndex = useQueueStore((state) => state.playTrackAtIndex);
   const replaceQueueAndPlay = useQueueStore((state) => state.replaceQueueAndPlay);
 
@@ -94,6 +106,7 @@ const SearchScreen: React.FC = () => {
         }
       } catch (error) {
         console.warn('Recent search load error:', error);
+        setScreenMessage('Recent searches could not be loaded right now.');
       }
     };
 
@@ -105,6 +118,7 @@ const SearchScreen: React.FC = () => {
   }, []);
 
   const clearSearchResults = useCallback(() => {
+    searchAbortRef.current?.abort();
     setSongs([]);
     setSearchSections([]);
     setTotal(0);
@@ -149,8 +163,9 @@ const SearchScreen: React.FC = () => {
     try {
       await AsyncStorage.removeItem(RECENT_SEARCHES_KEY);
     } catch (error) {
-      console.warn('Recent search clear error:', error);
-    }
+        console.warn('Recent search clear error:', error);
+        setScreenMessage('Could not clear recent searches right now.');
+      }
   }, []);
 
   const removeRecentSearch = useCallback(
@@ -163,6 +178,7 @@ const SearchScreen: React.FC = () => {
         await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
       } catch (error) {
         console.warn('Recent search remove error:', error);
+        setScreenMessage('Could not update recent searches right now.');
       }
     },
     [recentSearches]
@@ -189,8 +205,13 @@ const SearchScreen: React.FC = () => {
       return;
     }
 
+    const requestId = ++searchRequestIdRef.current;
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
     setLoading(true);
     setPage(1);
+    setScreenMessage('');
 
     try {
       if (preferredLanguageIds.length > 1) {
@@ -198,7 +219,9 @@ const SearchScreen: React.FC = () => {
           preferredLanguageIds.map(async (langId) => {
             const label =
               MUSIC_LANGUAGES.find((l) => l.id === langId)?.label ?? langId;
-            const data = await searchSongs(text, 1, [langId]);
+            const data = await searchSongs(text, 1, [langId], {
+              signal: controller.signal,
+            });
             return {
               title: label,
               languageId: langId,
@@ -206,24 +229,44 @@ const SearchScreen: React.FC = () => {
             };
           })
         );
+        if (requestId !== searchRequestIdRef.current) {
+          return;
+        }
         setSearchSections(sections);
         setSongs([]);
         setTotal(0);
       } else {
         const langIds = preferredLanguageIds.length ? preferredLanguageIds : undefined;
-        const data = await searchSongs(text, 1, langIds);
+        const data = await searchSongs(text, 1, langIds, {
+          signal: controller.signal,
+        });
+        if (requestId !== searchRequestIdRef.current) {
+          return;
+        }
         setSongs(data.data.results);
         setSearchSections([]);
         setTotal(data.data.total);
       }
     } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        return;
+      }
       if (isNetworkFailure(error)) {
         navigation.replace('Offline');
       } else {
         console.warn('Search error:', error);
+        setScreenMessage(
+          getUserFacingErrorMessage(error, 'Search is unavailable right now. Please try again.')
+        );
       }
     } finally {
-      setLoading(false);
+      if (
+        requestId === searchRequestIdRef.current &&
+        searchAbortRef.current === controller
+      ) {
+        setLoading(false);
+        searchAbortRef.current = null;
+      }
     }
   };
 
@@ -238,21 +281,42 @@ const SearchScreen: React.FC = () => {
     }
 
     const nextPage = page + 1;
+    const requestId = ++searchRequestIdRef.current;
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
     setPage(nextPage);
     setLoading(true);
 
     try {
       const langIds = preferredLanguageIds.length ? preferredLanguageIds : undefined;
-      const data = await searchSongs(query, nextPage, langIds);
+      const data = await searchSongs(query, nextPage, langIds, {
+        signal: controller.signal,
+      });
+      if (requestId !== searchRequestIdRef.current) {
+        return;
+      }
       setSongs((prev) => [...prev, ...data.data.results]);
     } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        return;
+      }
       if (isNetworkFailure(error)) {
         navigation.replace('Offline');
       } else {
         console.warn('Load more error:', error);
+        setScreenMessage(
+          getUserFacingErrorMessage(error, 'Could not load more songs right now.')
+        );
       }
     } finally {
-      setLoading(false);
+      if (
+        requestId === searchRequestIdRef.current &&
+        searchAbortRef.current === controller
+      ) {
+        setLoading(false);
+        searchAbortRef.current = null;
+      }
     }
   };
 
@@ -261,12 +325,20 @@ const SearchScreen: React.FC = () => {
     contextSongs: SearchSong[] = songs
   ) => {
     try {
+      searchRequestIdRef.current += 1;
+      artistImageRequestIdRef.current += 1;
+      searchAbortRef.current?.abort();
+      artistLookupAbortRef.current?.abort();
+      songDetailsAbortRef.current?.abort();
+      setStartingSongId(song.id);
       if (query.trim().length >= 2) {
         void persistRecentSearch(query);
       }
       let selectedSong = toSongLike(song);
       if (!hasPlayableSource(selectedSong)) {
-        const res = await getSongByIdCached(song.id);
+        const controller = new AbortController();
+        songDetailsAbortRef.current = controller;
+        const res = await getSongByIdCached(song.id, { signal: controller.signal });
         const fullSong = res.data?.[0];
         if (!fullSong) {
           return;
@@ -277,11 +349,13 @@ const SearchScreen: React.FC = () => {
       const rawContext = contextSongs.length ? contextSongs : [song];
       const selectedRawIndex = rawContext.findIndex((s) => s.id === song.id);
       const contextStart =
-        selectedRawIndex >= 0 ? Math.max(0, selectedRawIndex - 20) : 0;
+        selectedRawIndex >= 0
+          ? Math.max(0, selectedRawIndex - Math.floor(PLAYBACK_CONTEXT_LIMIT / 3))
+          : 0;
       const contextEnd =
         selectedRawIndex >= 0
-          ? Math.min(rawContext.length, contextStart + 100)
-          : Math.min(rawContext.length, 100);
+          ? Math.min(rawContext.length, contextStart + PLAYBACK_CONTEXT_LIMIT)
+          : Math.min(rawContext.length, PLAYBACK_CONTEXT_LIMIT);
       const context = rawContext.slice(contextStart, contextEnd);
       const idsInOrder: string[] = [];
       const seenIds = new Set<string>();
@@ -308,9 +382,14 @@ const SearchScreen: React.FC = () => {
       );
 
       if (queueContext.length > 1) {
-        await replaceQueueAndPlay(queueContext, startIndex);
+        const trailingQueue = [
+          ...queueContext.slice(startIndex + 1),
+          ...queueContext.slice(0, startIndex),
+        ];
+        await replaceQueueAndPlay([selectedSong], 0);
         setCurrentSong(selectedSong);
         navigation.navigate('Player');
+        void addManyToQueue(trailingQueue);
         return;
       }
 
@@ -325,11 +404,20 @@ const SearchScreen: React.FC = () => {
       setCurrentSong(selectedSong);
       navigation.navigate('Player');
     } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        return;
+      }
       if (isNetworkFailure(error)) {
         navigation.replace('Offline');
       } else {
         console.warn('Play error:', error);
+        setScreenMessage(
+          getUserFacingErrorMessage(error, 'Playback could not start right now. Please try again.')
+        );
       }
+    } finally {
+      songDetailsAbortRef.current = null;
+      setStartingSongId((current) => (current === song.id ? null : current));
     }
   };
 
@@ -343,12 +431,7 @@ const SearchScreen: React.FC = () => {
   };
 
   const getImageUrl = (images?: { quality: string; link?: string; url?: string }[]) =>
-    images?.find((img) => img.quality === '500x500')?.link ??
-    images?.find((img) => img.quality === '500x500')?.url ??
-    images?.find((img) => img.quality === '150x150')?.link ??
-    images?.find((img) => img.quality === '150x150')?.url ??
-    images?.[0]?.link ??
-    images?.[0]?.url;
+    getBestImageUrl(images);
 
   const searchSongResults = useMemo(
     () =>
@@ -370,9 +453,9 @@ const SearchScreen: React.FC = () => {
       names.forEach((name) => {
         if (!map.has(name)) {
           map.set(name, {
-            id: name.toLowerCase().replace(/\s+/g, '-'),
+            id: `artist-${name.toLowerCase().replace(/\s+/g, '-')}`,
             name,
-            imageUrl: artistImageByName[name.toLowerCase()] ?? getImageUrl(song.image),
+            imageUrl: artistImageByName[name.toLowerCase()],
             subtitle: 'Artist',
           });
         }
@@ -384,6 +467,7 @@ const SearchScreen: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
+    const requestId = ++artistImageRequestIdRef.current;
 
     const names = Array.from(
       new Set(searchArtistResults.map((artist) => artist.name.trim()).filter(Boolean))
@@ -394,12 +478,15 @@ const SearchScreen: React.FC = () => {
     }
 
     const loadArtistImages = async () => {
+      artistLookupAbortRef.current?.abort();
+      const controller = new AbortController();
+      artistLookupAbortRef.current = controller;
       const updates: Record<string, string> = {};
 
       await Promise.all(
         missing.map(async (name) => {
           try {
-            const res = await searchArtists(name, 1);
+            const res = await searchArtists(name, 1, { signal: controller.signal });
             const exact =
               res.data.results.find((artist) => artist.name?.toLowerCase() === name.toLowerCase()) ??
               res.data.results[0];
@@ -407,14 +494,25 @@ const SearchScreen: React.FC = () => {
             if (imageUrl) {
               updates[name.toLowerCase()] = imageUrl;
             }
-          } catch {
+          } catch (error) {
+            if (error instanceof Error && error.name === 'AbortError') {
+              return;
+            }
             // ignore lookup failure for this artist
           }
         })
       );
 
-      if (!cancelled && Object.keys(updates).length) {
+      if (
+        !cancelled &&
+        requestId === artistImageRequestIdRef.current &&
+        Object.keys(updates).length
+      ) {
         setArtistImageByName((prev) => ({ ...prev, ...updates }));
+      }
+
+      if (artistLookupAbortRef.current === controller) {
+        artistLookupAbortRef.current = null;
       }
     };
 
@@ -438,7 +536,7 @@ const SearchScreen: React.FC = () => {
         id: albumId,
         name: song.album.name,
         year: '',
-        image: song.image,
+        image: [],
         primaryArtists: song.primaryArtists,
       });
     });
@@ -535,6 +633,7 @@ const SearchScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
       </View>
+      <StatusBanner message={screenMessage} onDismiss={() => setScreenMessage('')} />
 
       {!query.length ? (
         <View style={styles.historyContainer}>
@@ -581,7 +680,7 @@ const SearchScreen: React.FC = () => {
           {preferredLanguageIds.length > 1 ? (
             <SectionList
               sections={searchSections}
-              keyExtractor={(item, index) => `${item.id}-${index}`}
+              keyExtractor={(item) => item.id}
               renderSectionHeader={({ section }) => (
                 <View style={styles.searchSectionHeader}>
                   <Text style={styles.sectionTitle}>{section.title}</Text>
@@ -590,6 +689,7 @@ const SearchScreen: React.FC = () => {
               renderItem={({ item, section }) => (
                 <SongCard
                   song={item}
+                  isStarting={startingSongId === item.id}
                   onPress={(pressedSong) => handleSongPress(pressedSong, section.data)}
                 />
               )}
@@ -610,6 +710,7 @@ const SearchScreen: React.FC = () => {
               renderItem={({ item }) => (
                 <SongCard
                   song={item}
+                  isStarting={startingSongId === item.id}
                   onPress={(pressedSong) => handleSongPress(pressedSong, songs)}
                 />
               )}

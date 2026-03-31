@@ -5,25 +5,18 @@ import {
   FlatList,
   TouchableOpacity,
   StyleSheet,
-  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
+import AppImage from '../components/AppImage';
 import { usePlayerStore } from '../store/playerStore';
 import { useQueueStore } from '../store/queueStore';
+import { getArtistsText } from '../utils/media';
 import { sanitizeSongTitle } from '../utils/sanitizeSongTitle';
 import { RootStackParamList } from '../navigation/RootNavigator';
 
 type NavProp = StackNavigationProp<RootStackParamList, 'Queue'>;
-
-const getImageUrl = (
-  images?: { quality: string; url?: string; link?: string }[]
-) =>
-  images?.find((img) => img.quality === '150x150')?.url ??
-  images?.find((img) => img.quality === '150x150')?.link ??
-  images?.[0]?.url ??
-  images?.[0]?.link;
 
 const QueueScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
@@ -61,7 +54,6 @@ const QueueScreen: React.FC = () => {
         keyExtractor={(item, index) => `${item.id}-${index}`}
         contentContainerStyle={styles.listContent}
         renderItem={({ item, index }) => {
-          const imageUrl = getImageUrl(item.image);
           return (
             <View style={[styles.songRow, index === currentIndex && styles.activeSong]}>
               <TouchableOpacity
@@ -69,17 +61,17 @@ const QueueScreen: React.FC = () => {
                 onPress={() => handlePlaySong(index)}
                 activeOpacity={0.85}
               >
-                {imageUrl ? (
-                  <Image source={{ uri: imageUrl }} style={styles.songArtwork} />
-                ) : (
-                  <View style={styles.songArtwork} />
-                )}
+                <AppImage
+                  images={item.image}
+                  style={styles.songArtwork}
+                  preferredQualities={['150x150']}
+                />
                 <View style={styles.songInfo}>
                   <Text style={styles.songName} numberOfLines={1}>
                     {sanitizeSongTitle(item.name)}
                   </Text>
                   <Text style={styles.artistName} numberOfLines={1}>
-                    {item.artists?.primary?.map((artist) => artist.name).join(', ')}
+                    {getArtistsText(item.artists?.primary)}
                   </Text>
                 </View>
               </TouchableOpacity>

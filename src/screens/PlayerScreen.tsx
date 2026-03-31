@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
-  Image,
   TouchableOpacity,
   Pressable,
   Modal,
@@ -20,11 +19,13 @@ import TrackPlayer, { usePlaybackState, useProgress, State } from 'react-native-
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { getSongByIdCached } from '../api';
+import AppImage from '../components/AppImage';
 import { RootStackParamList } from '../navigation/RootNavigator';
 import { usePlayerStore } from '../store/playerStore';
 import { useQueueStore } from '../store/queueStore';
 import { useOfflineLibraryStore } from '../store/offlineLibraryStore';
 import { useFavoritesStore } from '../store/favoritesStore';
+import { getArtistsText, getBestImageUrl } from '../utils/media';
 import { sanitizeSongTitle } from '../utils/sanitizeSongTitle';
 
 type PlayerNavProp = StackNavigationProp<RootStackParamList, 'Player'>;
@@ -150,31 +151,8 @@ const PlayerScreen: React.FC = () => {
     void checkDownloaded();
   }, [currentSong, offlineEntries, removeOfflineEntry]);
 
-  const imageUrl =
-    (currentSong?.image?.find((img) => img.quality === '500x500') as { link?: string; url?: string } | undefined)?.link ||
-    (currentSong?.image?.find((img) => img.quality === '500x500') as { link?: string; url?: string } | undefined)?.url ||
-    'https://via.placeholder.com/500';
-
-  const artistNames = (() => {
-    const primary = currentSong?.artists?.primary as unknown;
-    if (typeof primary === 'string' && primary.trim().length) {
-      return primary;
-    }
-    if (Array.isArray(primary)) {
-      const names = primary
-        .map((artist) =>
-          typeof artist === 'string'
-            ? artist
-            : (artist as { name?: string })?.name ?? ''
-        )
-        .filter(Boolean)
-        .join(', ');
-      if (names.length) {
-        return names;
-      }
-    }
-    return 'Unknown Artist';
-  })();
+  const imageUrl = getBestImageUrl(currentSong?.image) ?? 'https://via.placeholder.com/500';
+  const artistNames = getArtistsText(currentSong?.artists?.primary);
 
   const totalDuration = useMemo(
     () => trackDuration || Number(currentSong?.duration) || 1,
@@ -286,6 +264,15 @@ const PlayerScreen: React.FC = () => {
     }
   };
 
+  const handleClosePlayer = () => {
+    setIsPlayerScreenOpen(false);
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+      return;
+    }
+    navigation.navigate('MainTabs', { screen: 'Home' });
+  };
+
   const handleShuffle = () => {
     setShuffleMode(!shuffleMode);
   };
@@ -389,6 +376,20 @@ const PlayerScreen: React.FC = () => {
     try {
       setIsDownloading(true);
       setStatusMessage('Downloading...');
+
+      const staleEntry =
+        offlineEntries.find((entry) => entry.id === currentSong.id) ??
+        offlineEntries.find((entry) => entry.localUri.includes(`${safeSongId}.mp4`));
+
+      if (staleEntry) {
+        await removeOfflineEntry(staleEntry.id);
+      } else {
+        const existingTarget = await FileSystem.getInfoAsync(targetPath);
+        if (existingTarget.exists) {
+          await FileSystem.deleteAsync(targetPath, { idempotent: true });
+        }
+      }
+
       const downloadResult = await FileSystem.downloadAsync(
         sanitizedDownloadUrl,
         targetPath
@@ -482,7 +483,7 @@ const PlayerScreen: React.FC = () => {
       <View style={styles.topBar}>
         <TouchableOpacity
           style={styles.topIconButton}
-          onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}
+          onPress={handleClosePlayer}
         >
           <Text style={styles.topIcon}>←</Text>
         </TouchableOpacity>
@@ -516,15 +517,10 @@ const PlayerScreen: React.FC = () => {
       </View>
 
       <View style={styles.artworkContainer}>
-        {imageUrl ? (
-          <Image
-            source={{ uri: imageUrl }}
-            style={[styles.artwork, { width: artworkSize, height: artworkSize }]}
-            resizeMode="cover"
-          />
-        ) : (
-          <View style={[styles.artwork, { width: artworkSize, height: artworkSize }]} />
-        )}
+        <AppImage
+          uri={imageUrl}
+          style={[styles.artwork, { width: artworkSize, height: artworkSize }]}
+        />
       </View>
 
       <View style={styles.infoContainer}>

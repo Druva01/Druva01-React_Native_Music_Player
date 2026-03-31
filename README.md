@@ -1,146 +1,173 @@
 # Lokal Music
 
-Lokal Music is a React Native music player built with Expo and TypeScript. It streams live music metadata from the JioSaavn-compatible API at `https://saavn.sumit.co`, supports queue-based playback with `react-native-track-player`, and includes offline downloads, favorites, playlists, recent history, and a persistent mini player.
+Lokal Music is a React Native music player built with Expo and TypeScript for the JioSaavn API assignment. It focuses on smooth playback, synced mini/full player state, queue persistence, offline downloads, and a lightweight mobile UI.
 
-## Highlights
+## Demo Scope
 
-- Live search and discovery using real API data
-- Full player with play/pause, next/previous, seek, shuffle, and repeat
-- Persistent mini player shared across the main tab flow
-- Queue management with persistence across app restarts
-- Offline downloads with local playback support
-- Favorites and custom playlists
-- Recently played songs and recent search history
-- Language preference onboarding for localized discovery
-- Bottom-tab main navigation with stack screens for details/player flows
+This project was built to satisfy the core assignment requirements and includes a few extra library features for usability:
 
-## Tech Stack
+- Home discovery with `Suggested`, `Songs`, `Artists`, `Albums`, and `Downloads`
+- Full player with seek, next/previous, shuffle, repeat, and background playback
+- Persistent mini player synced with the full player
+- Queue management with add, remove, reorder, and restore after restart
+- Search using live JioSaavn-compatible API data
+- Offline song downloads and offline playback
+- Favorites, playlists, recently played, and recent searches
+- Language-based discovery and onboarding
+
+## Stack
 
 - React Native `0.81`
 - Expo `54`
 - TypeScript
-- React Navigation (`@react-navigation/native`, bottom tabs, stack)
-- Zustand for app state
-- AsyncStorage for persistence
-- `react-native-track-player` for playback and background audio
-- Expo FileSystem for offline download storage
-- NetInfo for offline/online behavior
+- React Navigation v7
+- Zustand
+- AsyncStorage
+- `react-native-track-player`
+- Expo FileSystem
+- NetInfo
+
+## API
+
+- Base URL: `https://saavn.sumit.co`
+- No API key required
+- Docs: `https://saavn.sumit.co/docs`
+
+This app uses live API data. No mock data is used.
+
+## Main Features
+
+### Home
+
+- Suggested discovery sections built from live album/category endpoints
+- Songs tab with metadata-first loading and pagination on scroll
+- Artist and album browsing
+- Downloads tab backed by local offline storage
+- Pull-to-refresh for manual refresh only
+
+### Search
+
+- Search songs, artists, and albums from live API results
+- Recent searches persisted locally
+- Search state clears when leaving and re-entering the screen
+
+### Player
+
+- Full-screen player with play/pause, seek, next, previous
+- Shuffle and repeat controls
+- Download / delete offline song
+- Favorite toggle
+- Queue access
+
+### Mini Player
+
+- Persistent bottom mini player across tab navigation
+- Synced with current track and playback state
+- Opens full player on tap
+
+### Queue
+
+- Local queue persistence
+- Reorder and remove tracks
+- Queue and current index restored on app restart
+
+### Offline
+
+- Download songs for offline listening
+- Play downloaded songs with local file URIs
+- Offline library persisted locally
+
+## Architecture
+
+### Navigation
+
+- Bottom tabs for main sections:
+  - `Home`
+  - `Search`
+  - `Favorites`
+  - `Playlists`
+  - `Settings`
+- Stack screens for:
+  - `Player`
+  - `Queue`
+  - `AlbumDetails`
+  - `Offline`
+  - `PlaylistDetails`
+  - `AppInfo`
+  - `LanguageOnboarding`
+
+### State
+
+Zustand stores are split by responsibility:
+
+- `queueStore`
+  - queue order
+  - current queue index
+  - shuffle/repeat
+  - queue persistence
+  - TrackPlayer queue sync
+- `playerStore`
+  - current song
+  - play/pause UI state
+  - full-player visibility
+- `offlineLibraryStore`
+  - downloaded songs
+  - local file metadata
+- `favoritesStore`
+  - saved liked songs
+- `playlistsStore`
+  - user playlists
+- `languagePreferencesStore`
+  - selected language preferences
+
+### Playback
+
+- Native playback is handled by `react-native-track-player`
+- `index.ts` registers the playback service
+- `src/utils/trackPlayerService.ts` keeps progress and resume position persisted
+- `App.tsx` initializes TrackPlayer, hydrates stores, restores queue, and restores playback progress
+
+## Performance Choices
+
+The app is intentionally optimized around lightweight playback and faster screen response:
+
+- metadata-first loading for songs and albums
+- full playable song payload fetched on demand when the user taps play
+- Songs tab uses paginated loading on scroll instead of eager large preloads
+- Home refresh only happens on manual pull-to-refresh
+- stale async requests are ignored or aborted to avoid race conditions
+- memoized shared UI like `SongCard`, `MiniPlayer`, and image handling
+- virtualized lists with tuned `FlatList` props
+- queue updates avoid unnecessary full native queue rebuilds during normal playback
+
+## Reliability Notes
+
+Recent stability work includes:
+
+- safer Home refresh logic
+- fewer false redirects to Offline on slow API responses
+- app-level error boundary
+- user-friendly status banners on major data-loading errors
+- playback progress persistence for restoring the last song position
 
 ## Project Structure
 
 ```text
 src/
-├── api/                       # API client and result normalization
+├── api/
 ├── components/
+│   ├── AppErrorBoundary.tsx
+│   ├── AppImage.tsx
 │   ├── MiniPlayer.tsx
-│   └── SongCard.tsx
+│   ├── SongCard.tsx
+│   └── StatusBanner.tsx
 ├── constants/
-│   └── languages.ts
 ├── navigation/
-│   └── RootNavigator.tsx
 ├── screens/
-│   ├── HomeScreen.tsx
-│   ├── SearchScreen.tsx
-│   ├── PlayerScreen.tsx
-│   ├── QueueScreen.tsx
-│   ├── OfflineSongsScreen.tsx
-│   ├── FavoritesScreen.tsx
-│   ├── PlaylistsScreen.tsx
-│   ├── PlaylistDetailsScreen.tsx
-│   ├── AlbumDetailsScreen.tsx
-│   ├── SettingsScreen.tsx
-│   ├── AppInfoScreen.tsx
-│   └── LanguageOnboardingScreen.tsx
 ├── store/
-│   ├── playerStore.ts
-│   ├── queueStore.ts
-│   ├── offlineLibraryStore.ts
-│   ├── favoritesStore.ts
-│   ├── playlistsStore.ts
-│   └── languagePreferencesStore.ts
 ├── types/
-│   └── index.ts
 └── utils/
-    ├── networkStatus.ts
-    ├── offlineSong.ts
-    ├── sanitizeSongTitle.ts
-    └── trackPlayerService.ts
 ```
-
-## Main App Flow
-
-### Home
-
-- Suggested discovery sections
-- Songs, Artists, Albums, and Downloads tabs
-- Local language-aware browsing
-- Offline downloads entry point
-
-### Search
-
-- Search songs using live API data
-- Recent searches are persisted
-- Search screen resets current query/results when you leave and return
-
-### Player
-
-- Full-screen player
-- Seek bar with drag support
-- Shuffle and repeat
-- Queue access
-- Add to playlist
-- Favorite / unfavorite
-- Offline download / delete download
-
-### Queue
-
-- Persisted queue
-- Reorder tracks
-- Remove tracks
-- Resume queue state after restart
-
-### Library
-
-- Favorites screen
-- Playlists screen and playlist details
-- Offline downloads screen
-
-## Playback Architecture
-
-- `queueStore` is the playback source of truth for queue order, current index, shuffle, repeat, and queue persistence.
-- `playerStore` tracks UI-facing player state such as current song, play state, and whether the full player is open.
-- `TrackPlayer` drives actual playback and remote controls.
-- `App.tsx` listens to `PlaybackState` and `PlaybackActiveTrackChanged` to keep Zustand stores synchronized with the native player.
-
-## Offline Playback
-
-- Downloads are stored locally with Expo FileSystem.
-- Downloaded song metadata is stored in `offlineLibraryStore`.
-- Offline entries are converted to playable `Song` objects using local file URIs.
-- Offline songs can be played without network connectivity from the downloads flow.
-
-## Persistence
-
-The app uses AsyncStorage for lightweight persistence.
-
-Stored keys:
-
-- `lokal_music_queue_v1`
-- `lokal_music_recently_played_songs_v1`
-- `lokal_music_recent_searches_v1`
-- `lokal_music_offline_library_v1`
-
-Language preferences, favorites, and playlists are also persisted through their respective stores.
-
-## Performance Notes
-
-Recent optimizations in the app include:
-
-- Proper bottom-tab navigation for main sections
-- Reduced rerenders in player- and queue-related screens
-- Memoized shared list components
-- More virtualized list rendering in heavy Home screen sections
-- Smoother queue transitions by avoiding unnecessary native queue rebuilds on normal track skips
 
 ## Setup
 
@@ -150,6 +177,7 @@ Recent optimizations in the app include:
 - npm
 - Android Studio for Android builds
 - Xcode for iOS builds
+- Java 17 for Android release builds
 
 ### Install
 
@@ -157,47 +185,102 @@ Recent optimizations in the app include:
 npm install
 ```
 
-### Start Expo
+### Start Development Server
 
 ```bash
 npm run start
 ```
 
-### Run Android
+### Run on Android
 
 ```bash
 npm run android
 ```
 
-### Run iOS
+### Run on iOS
 
 ```bash
 npm run ios
 ```
 
-### Run Web
+### Type Check
 
 ```bash
-npm run web
+npx tsc --noEmit
 ```
 
-## Native Playback Service
+## Build APK
 
-- Entry point: [index.ts](/Users/druvahp/LokalMusic/index.ts)
-- Remote handler: [src/utils/trackPlayerService.ts](/Users/druvahp/LokalMusic/src/utils/trackPlayerService.ts)
+### Debug APK
 
-This is what allows background playback and remote media actions such as play, pause, next, previous, and stop.
+```bash
+cd android
+./gradlew assembleDebug
+```
 
-## App Metadata
+Output:
+
+```text
+android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+### Release APK
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
+Output:
+
+```text
+android/app/build/outputs/apk/release/app-release.apk
+```
+
+If you need a completely fresh native build:
+
+```bash
+cd android
+./gradlew clean assembleRelease
+```
+
+## Persistence
+
+AsyncStorage is used for lightweight local persistence, including:
+
+- queue state
+- playback progress
+- recent searches
+- recently played songs
+- favorites
+- playlists
+- language preferences
+- offline library metadata
+
+## Trade-offs
+
+- The app prioritizes a lightweight client and live API integration over deep offline catalog caching.
+- Full song and album detail payloads are fetched on demand instead of being cached aggressively.
+- Slow API responses are surfaced as retryable UI errors instead of silently forcing navigation changes.
+- Some extra library screens were added beyond the minimum assignment scope to improve usability.
+
+## Current Limitations
+
+- This project depends on a third-party public API, so uptime and response quality can vary.
+- Release-readiness for public app-store deployment would still need broader QA, crash reporting, and test coverage.
+- Some Expo dependencies remain in the project even if they are not central to runtime behavior.
+
+## Submission Checklist
+
+- GitHub repository
+- APK build
+- README with setup, architecture, and trade-offs
+- Demo video
+
+## Metadata
 
 - App name: `Lokal Music`
-- Package / bundle id: `com.anonymous.LokalMusic`
-- Orientation: portrait
+- Android package: `com.anonymous.LokalMusic`
+- iOS bundle id: `com.anonymous.LokalMusic`
 
-Configured in [app.json](/Users/druvahp/LokalMusic/app.json).
-
-## Notes
-
-- This app uses a live API, so search/discovery results depend on current API availability.
-- Offline playback depends on successful local file download and retained storage permissions/environment.
-- The app is currently optimized for a light-theme, mobile-first experience.
+Configured in `app.json`.

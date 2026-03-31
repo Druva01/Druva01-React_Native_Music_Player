@@ -5,30 +5,21 @@ import {
   FlatList,
   TouchableOpacity,
   StyleSheet,
-  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
+import AppImage from '../components/AppImage';
 import { RootStackParamList } from '../navigation/RootNavigator';
 import { usePlaylistsStore } from '../store/playlistsStore';
 import { useQueueStore } from '../store/queueStore';
 import { usePlayerStore } from '../store/playerStore';
 import { Song } from '../types';
+import { getArtistsText } from '../utils/media';
 import { sanitizeSongTitle } from '../utils/sanitizeSongTitle';
 
 type Route = RouteProp<RootStackParamList, 'PlaylistDetails'>;
 type Nav = StackNavigationProp<RootStackParamList, 'PlaylistDetails'>;
-
-const getImageUrl = (song: Song) =>
-  song.image?.find((img) => img.quality === '150x150')?.url ??
-  song.image?.find((img) => img.quality === '150x150')?.link ??
-  song.image?.[0]?.url ??
-  song.image?.[0]?.link;
-
-const getArtistsText = (song: Song) =>
-  song.artists?.primary?.map((artist) => artist.name).filter(Boolean).join(', ') ||
-  'Unknown Artist';
 
 const PlaylistDetailsScreen: React.FC = () => {
   const route = useRoute<Route>();
@@ -98,7 +89,6 @@ const PlaylistDetailsScreen: React.FC = () => {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         renderItem={({ item, index }) => {
-          const imageUrl = getImageUrl(item);
           return (
             <View style={styles.songRow}>
               <TouchableOpacity
@@ -106,17 +96,13 @@ const PlaylistDetailsScreen: React.FC = () => {
                 onPress={() => void handlePlay(item, index)}
                 activeOpacity={0.86}
               >
-                {imageUrl ? (
-                  <Image source={{ uri: imageUrl }} style={styles.songArt} />
-                ) : (
-                  <View style={styles.songArt} />
-                )}
+                <AppImage images={item.image} style={styles.songArt} preferredQualities={['150x150']} />
                 <View style={styles.songInfo}>
                   <Text style={styles.songName} numberOfLines={1}>
                     {sanitizeSongTitle(item.name)}
                   </Text>
                   <Text style={styles.songMeta} numberOfLines={1}>
-                    {getArtistsText(item)}
+                    {getArtistsText(item.artists?.primary)}
                   </Text>
                 </View>
               </TouchableOpacity>
