@@ -5,8 +5,9 @@ import {
   FlatList,
   TouchableOpacity,
   StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import AppImage from '../components/AppImage';
@@ -20,6 +21,9 @@ type NavProp = StackNavigationProp<RootStackParamList, 'Queue'>;
 
 const QueueScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isCompact = width < 380;
   const setIsPlayerScreenOpen = usePlayerStore(
     (state) => state.setIsPlayerScreenOpen
   );
@@ -42,17 +46,17 @@ const QueueScreen: React.FC = () => {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}>
-          <Text style={styles.backButton}>←</Text>
+        <TouchableOpacity style={styles.headerIconButton} onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}>
+          <Text style={[styles.backButton, isCompact && styles.backButtonCompact]}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Queue</Text>
-        <View style={{ width: 32 }} />
+        <Text style={[styles.headerTitle, isCompact && styles.headerTitleCompact]}>Queue</Text>
+        <View style={styles.headerSpacer} />
       </View>
 
       <FlatList
         data={queue}
         keyExtractor={(item, index) => `${item.id}-${index}`}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: 112 + insets.bottom }]}
         renderItem={({ item, index }) => {
           return (
             <View style={[styles.songRow, index === currentIndex && styles.activeSong]}>
@@ -63,7 +67,7 @@ const QueueScreen: React.FC = () => {
               >
                 <AppImage
                   images={item.image}
-                  style={styles.songArtwork}
+                  style={[styles.songArtwork, isCompact && styles.songArtworkCompact]}
                   preferredQualities={['150x150']}
                 />
                 <View style={styles.songInfo}>
@@ -140,10 +144,26 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '700',
   },
+  backButtonCompact: {
+    fontSize: 24,
+  },
+  headerIconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerTitle: {
     color: '#232323',
     fontSize: 22,
     fontWeight: '800',
+  },
+  headerTitleCompact: {
+    fontSize: 20,
+  },
+  headerSpacer: {
+    width: 34,
   },
   listContent: {
     paddingHorizontal: 14,
@@ -175,6 +195,12 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: '#F0E7DD',
     marginRight: 12,
+  },
+  songArtworkCompact: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    marginRight: 10,
   },
   songInfo: {
     flex: 1,

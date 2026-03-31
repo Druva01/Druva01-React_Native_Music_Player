@@ -5,8 +5,9 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useNavigation,
   useRoute,
@@ -24,6 +25,9 @@ type RouteProps = RouteProp<RootStackParamList, 'LanguageOnboarding'>;
 const LanguageOnboardingScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
   const route = useRoute<RouteProps>();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isCompact = width < 380;
   const fromHome = route.params?.fromHome ?? false;
 
   const preferredLanguageIds = useLanguagePreferencesStore(
@@ -73,10 +77,13 @@ const LanguageOnboardingScreen: React.FC = () => {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingHorizontal: isCompact ? 16 : 20, paddingBottom: 24 + insets.bottom },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.title}>What do you listen to?</Text>
+        <Text style={[styles.title, isCompact && styles.titleCompact]}>What do you listen to?</Text>
         <Text style={styles.subtitle}>
           Pick one or more languages. We will show latest songs and albums for
           your choices. You can change this anytime from Home.
@@ -135,6 +142,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 12,
     marginBottom: 10,
+  },
+  titleCompact: {
+    fontSize: 24,
   },
   subtitle: {
     color: 'rgba(0,0,0,0.7)',

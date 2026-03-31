@@ -1,6 +1,6 @@
 import React from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { View, Text, TouchableOpacity, StyleSheet, FlatList } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, FlatList, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import AppImage from '../components/AppImage';
 import { RootTabScreenNavigationProp } from '../navigation/RootNavigator';
@@ -15,6 +15,8 @@ type NavigationProp = RootTabScreenNavigationProp<'Favorites'>;
 
 const FavoritesScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
   const favoriteSongs = useFavoritesStore((state) => state.songs);
   const removeFavorite = useFavoritesStore((state) => state.removeFavorite);
   const replaceQueueAndPlay = useQueueStore((state) => state.replaceQueueAndPlay);
@@ -35,7 +37,7 @@ const FavoritesScreen: React.FC = () => {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.headerRow}>
-        <Text style={styles.header}>Favorites</Text>
+        <Text style={[styles.header, isCompact && styles.headerCompact]}>Favorites</Text>
       </View>
 
       <FlatList
@@ -49,7 +51,7 @@ const FavoritesScreen: React.FC = () => {
               onPress={() => void handlePlayFavorite(item)}
               activeOpacity={0.88}
             >
-              <AppImage images={item.image} style={styles.songArt} />
+              <AppImage images={item.image} style={[styles.songArt, isCompact && styles.songArtCompact]} />
               <View style={styles.songInfo}>
                 <Text style={styles.songName} numberOfLines={1}>
                   {sanitizeSongTitle(item.name)}
@@ -70,7 +72,7 @@ const FavoritesScreen: React.FC = () => {
         }}
         ListEmptyComponent={
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>No favorites yet</Text>
+            <Text style={[styles.emptyTitle, isCompact && styles.emptyTitleCompact]}>No favorites yet</Text>
             <Text style={styles.emptyText}>Tap the heart icon in Player to add songs here.</Text>
             <TouchableOpacity
               style={styles.ctaButton}
@@ -101,6 +103,9 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '800',
   },
+  headerCompact: {
+    fontSize: 24,
+  },
   listContent: {
     paddingBottom: 120,
   },
@@ -118,6 +123,12 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: '#EDE7E1',
     marginRight: 12,
+  },
+  songArtCompact: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    marginRight: 10,
   },
   songInfo: {
     flex: 1,
@@ -159,6 +170,9 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '800',
     textAlign: 'center',
+  },
+  emptyTitleCompact: {
+    fontSize: 21,
   },
   emptyText: {
     color: '#7C7C7C',

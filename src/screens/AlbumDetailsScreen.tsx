@@ -6,8 +6,9 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { getAlbumByIdCached, isNetworkFailure } from '../api';
@@ -34,6 +35,10 @@ const AlbumDetailsScreen: React.FC = () => {
   const navigation = useNavigation<AlbumDetailsNavigationProp>();
   const route = useRoute<AlbumDetailsRouteProp>();
   const { album } = route.params;
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isCompact = width < 380;
+  const heroSize = Math.min(width - (isCompact ? 44 : 72), 240);
 
   const [loading, setLoading] = useState(true);
   const [startingPlayback, setStartingPlayback] = useState(false);
@@ -198,7 +203,7 @@ const AlbumDetailsScreen: React.FC = () => {
       <FlatList
         data={albumSongs}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[styles.contentContainer, { paddingBottom: 112 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
         initialNumToRender={8}
         maxToRenderPerBatch={8}
@@ -207,29 +212,37 @@ const AlbumDetailsScreen: React.FC = () => {
         ListHeaderComponent={
           <View>
             <View style={styles.headerRow}>
-              <TouchableOpacity onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}>
-                <Text style={styles.backButton}>←</Text>
+              <TouchableOpacity
+                style={styles.headerIconButton}
+                onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}
+              >
+                <Text style={[styles.backButton, isCompact && styles.backButtonCompact]}>←</Text>
               </TouchableOpacity>
               <View style={styles.headerActions}>
-                <Text style={styles.headerActionIcon}>⌕</Text>
-                <Text style={styles.headerActionIcon}>⋯</Text>
+                <Text style={[styles.headerActionIcon, isCompact && styles.headerActionIconCompact]}>⌕</Text>
+                <Text style={[styles.headerActionIcon, isCompact && styles.headerActionIconCompact]}>⋯</Text>
               </View>
             </View>
 
-            <View style={styles.heroWrap}>
-              <AppImage uri={coverImage} style={styles.albumImage} />
+            <View style={[styles.heroWrap, { width: heroSize, height: heroSize }]}>
+              <AppImage uri={coverImage} style={[styles.albumImage, isCompact && styles.albumImageCompact]} />
             </View>
 
-            <Text style={styles.albumTitle}>{sanitizeSongTitle(albumName)}</Text>
+            <Text style={[styles.albumTitle, isCompact && styles.albumTitleCompact]}>
+              {sanitizeSongTitle(albumName)}
+            </Text>
             <Text style={styles.albumMeta}>{albumMeta}</Text>
             <StatusBanner message={screenMessage} onDismiss={() => setScreenMessage('')} />
 
             <View style={styles.actionRow}>
-              <TouchableOpacity style={styles.shuffleButton} activeOpacity={0.9}>
+              <TouchableOpacity
+                style={[styles.shuffleButton, isCompact && styles.actionButtonCompact]}
+                activeOpacity={0.9}
+              >
                 <Text style={styles.shuffleButtonText}>⇄  Shuffle</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.playButton}
+                style={[styles.playButton, isCompact && styles.actionButtonCompact]}
                 onPress={() => handlePlayAlbum(0)}
                 activeOpacity={0.9}
               >
@@ -255,7 +268,7 @@ const AlbumDetailsScreen: React.FC = () => {
             activeOpacity={0.85}
             onPress={() => handlePlayAlbum(index)}
           >
-            <AppImage images={item.image} style={styles.songArtwork} />
+            <AppImage images={item.image} style={[styles.songArtwork, isCompact && styles.songArtworkCompact]} />
             <View style={styles.songInfo}>
               <Text style={styles.songName} numberOfLines={1}>
                 {sanitizeSongTitle(item.name)}
@@ -266,7 +279,10 @@ const AlbumDetailsScreen: React.FC = () => {
                   : artistTextForSong(item, albumArtists)}
               </Text>
             </View>
-            <TouchableOpacity style={styles.songPlayButton} onPress={() => handlePlayAlbum(index)}>
+            <TouchableOpacity
+              style={[styles.songPlayButton, isCompact && styles.songPlayButtonCompact]}
+              onPress={() => handlePlayAlbum(index)}
+            >
               <Text style={styles.songPlayIcon}>
                 {startingSongId === item.id ? '...' : '▶'}
               </Text>
@@ -310,6 +326,16 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '700',
   },
+  backButtonCompact: {
+    fontSize: 24,
+  },
+  headerIconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -320,10 +346,12 @@ const styles = StyleSheet.create({
     marginLeft: 14,
     fontWeight: '700',
   },
+  headerActionIconCompact: {
+    fontSize: 20,
+    marginLeft: 10,
+  },
   heroWrap: {
     alignSelf: 'center',
-    width: 240,
-    height: 240,
     marginTop: 4,
     marginBottom: 18,
   },
@@ -333,12 +361,19 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     backgroundColor: '#EDE7E1',
   },
+  albumImageCompact: {
+    borderRadius: 24,
+  },
   albumTitle: {
     color: '#232323',
     fontSize: 30,
     fontWeight: '800',
     textAlign: 'center',
     paddingHorizontal: 20,
+  },
+  albumTitleCompact: {
+    fontSize: 26,
+    paddingHorizontal: 16,
   },
   albumMeta: {
     color: '#6F6F76',
@@ -360,6 +395,10 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  actionButtonCompact: {
+    paddingVertical: 14,
+    borderRadius: 20,
   },
   shuffleButtonText: {
     color: '#FFFFFF',
@@ -416,6 +455,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#EDE7E1',
     marginRight: 14,
   },
+  songArtworkCompact: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    marginRight: 10,
+  },
   songInfo: {
     flex: 1,
   },
@@ -437,6 +482,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 10,
+  },
+  songPlayButtonCompact: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    marginLeft: 8,
   },
   songPlayIcon: {
     color: '#FFFFFF',

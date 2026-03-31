@@ -6,8 +6,9 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import {
   RootTabParamList,
@@ -24,6 +25,8 @@ const PLAYLIST_ROW_HEIGHT = 74;
 const PlaylistsScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
   const route = useRoute<Route>();
+  const { width: screenWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [nameInput, setNameInput] = useState('');
   const [statusText, setStatusText] = useState('');
 
@@ -62,17 +65,37 @@ const PlaylistsScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => navigation.navigate('Home')}>
+      <View
+        style={[
+          styles.headerRow,
+          { paddingHorizontal: screenWidth < 380 ? 14 : 18, paddingTop: 8 },
+        ]}
+      >
+        <TouchableOpacity
+          style={styles.headerIconButton}
+          onPress={() => navigation.navigate('Home')}
+        >
           <Text style={styles.backIcon}>←</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Playlists</Text>
         <View style={styles.headerSpacer} />
       </View>
 
-      <Text style={styles.infoText}>{infoText}</Text>
+      <Text
+        style={[
+          styles.infoText,
+          { paddingHorizontal: screenWidth < 380 ? 14 : 18 },
+        ]}
+      >
+        {infoText}
+      </Text>
 
-      <View style={styles.createRow}>
+      <View
+        style={[
+          styles.createRow,
+          { paddingHorizontal: screenWidth < 380 ? 14 : 18 },
+        ]}
+      >
         <TextInput
           value={nameInput}
           onChangeText={setNameInput}
@@ -82,7 +105,13 @@ const PlaylistsScreen: React.FC = () => {
           returnKeyType="done"
           onSubmitEditing={() => void handleCreate()}
         />
-        <TouchableOpacity style={styles.createButton} onPress={() => void handleCreate()}>
+        <TouchableOpacity
+          style={[
+            styles.createButton,
+            screenWidth < 380 && styles.createButtonCompact,
+          ]}
+          onPress={() => void handleCreate()}
+        >
           <Text style={styles.createButtonText}>Add</Text>
         </TouchableOpacity>
       </View>
@@ -92,7 +121,10 @@ const PlaylistsScreen: React.FC = () => {
       <FlatList
         data={playlists}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingHorizontal: screenWidth < 380 ? 14 : 18, paddingBottom: 112 + insets.bottom },
+        ]}
         initialNumToRender={8}
         maxToRenderPerBatch={8}
         updateCellsBatchingPeriod={50}
@@ -150,14 +182,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: 8,
     paddingBottom: 12,
+  },
+  headerIconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   backIcon: {
     color: '#232323',
-    fontSize: 30,
+    fontSize: 24,
     fontWeight: '700',
+    lineHeight: 24,
   },
   headerTitle: {
     color: '#232323',
@@ -165,7 +203,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   headerSpacer: {
-    width: 28,
+    width: 34,
   },
   infoText: {
     color: '#707070',
@@ -176,7 +214,6 @@ const styles = StyleSheet.create({
   createRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 18,
     marginBottom: 8,
   },
   input: {
@@ -196,6 +233,13 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
+    minWidth: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  createButtonCompact: {
+    minWidth: 62,
+    paddingHorizontal: 12,
   },
   createButtonText: {
     color: '#FFFFFF',
@@ -209,7 +253,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   listContent: {
-    paddingHorizontal: 18,
     paddingBottom: 120,
   },
   rowWrap: {

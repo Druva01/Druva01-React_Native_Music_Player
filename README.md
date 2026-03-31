@@ -1,21 +1,19 @@
 # Lokal Music
 
-Lokal Music is a React Native music player built with Expo and TypeScript for the JioSaavn API assignment. It focuses on smooth playback, synced mini/full player state, queue persistence, offline downloads, and a lightweight mobile UI.
+Lokal Music is a React Native music player built with Expo and TypeScript for the JioSaavn API assignment. The app focuses on smooth playback, a synced mini/full player experience, queue persistence, offline downloads, and a clean mobile-first UI.
 
-## Demo Scope
+## What The App Includes
 
-This project was built to satisfy the core assignment requirements and includes a few extra library features for usability:
-
-- Home discovery with `Suggested`, `Songs`, `Artists`, `Albums`, and `Downloads`
+- Home with `Suggested`, `Songs`, `Artists`, `Albums`, and `Downloads`
 - Full player with seek, next/previous, shuffle, repeat, and background playback
 - Persistent mini player synced with the full player
+- Search with live JioSaavn-compatible API results
 - Queue management with add, remove, reorder, and restore after restart
-- Search using live JioSaavn-compatible API data
-- Offline song downloads and offline playback
-- Favorites, playlists, recently played, and recent searches
-- Language-based discovery and onboarding
+- Offline downloads and offline playback
+- Favorites, playlists, recent searches, and recently played songs
+- Language-based onboarding and discovery
 
-## Stack
+## Tech Stack
 
 - React Native `0.81`
 - Expo `54`
@@ -30,91 +28,90 @@ This project was built to satisfy the core assignment requirements and includes 
 ## API
 
 - Base URL: `https://saavn.sumit.co`
-- No API key required
 - Docs: `https://saavn.sumit.co/docs`
+- No API key required
 
-This app uses live API data. No mock data is used.
+The app uses live API data and does not rely on mock data.
 
-## Main Features
+## Core Screens
 
 ### Home
 
-- Suggested discovery sections built from live album/category endpoints
+- Suggested discovery sections from live album/category endpoints
 - Songs tab with metadata-first loading and pagination on scroll
-- Artist and album browsing
+- Artists and albums browsing
 - Downloads tab backed by local offline storage
-- Pull-to-refresh for manual refresh only
+- Manual pull-to-refresh
 
 ### Search
 
-- Search songs, artists, and albums from live API results
-- Recent searches persisted locally
-- Search state clears when leaving and re-entering the screen
+- Live song, artist, and album search
+- Recent searches stored locally
+- Search state clears when leaving and returning
 
 ### Player
 
-- Full-screen player with play/pause, seek, next, previous
-- Shuffle and repeat controls
-- Download / delete offline song
-- Favorite toggle
+- Full-screen player
+- Play/pause, seek, previous, next
+- Shuffle and repeat
 - Queue access
-
-### Mini Player
-
-- Persistent bottom mini player across tab navigation
-- Synced with current track and playback state
-- Opens full player on tap
+- Add to playlist
+- Favorite toggle
+- Offline download / delete
 
 ### Queue
 
-- Local queue persistence
-- Reorder and remove tracks
-- Queue and current index restored on app restart
+- Queue persistence
+- Reorder and remove songs
+- Restore queue and active index after restart
 
-### Offline
+### Library
 
-- Download songs for offline listening
-- Play downloaded songs with local file URIs
-- Offline library persisted locally
+- Favorites
+- Playlists
+- Playlist details
+- Offline downloads
 
 ## Architecture
 
 ### Navigation
 
-- Bottom tabs for main sections:
-  - `Home`
-  - `Search`
-  - `Favorites`
-  - `Playlists`
-  - `Settings`
-- Stack screens for:
-  - `Player`
-  - `Queue`
-  - `AlbumDetails`
-  - `Offline`
-  - `PlaylistDetails`
-  - `AppInfo`
-  - `LanguageOnboarding`
+Bottom tabs:
 
-### State
+- `Home`
+- `Search`
+- `Favorites`
+- `Playlists`
+- `Settings`
 
-Zustand stores are split by responsibility:
+Stack screens:
+
+- `Player`
+- `Queue`
+- `AlbumDetails`
+- `Offline`
+- `PlaylistDetails`
+- `AppInfo`
+- `LanguageOnboarding`
+
+### State Management
+
+The app uses Zustand with stores split by responsibility:
 
 - `queueStore`
   - queue order
-  - current queue index
+  - current index
   - shuffle/repeat
   - queue persistence
-  - TrackPlayer queue sync
+  - native TrackPlayer sync
 - `playerStore`
   - current song
   - play/pause UI state
-  - full-player visibility
+  - full player visibility
 - `offlineLibraryStore`
-  - downloaded songs
-  - local file metadata
+  - downloaded songs and local file metadata
 - `favoritesStore`
-  - saved liked songs
+  - liked songs
 - `playlistsStore`
   - user playlists
 - `languagePreferencesStore`
@@ -122,33 +119,45 @@ Zustand stores are split by responsibility:
 
 ### Playback
 
-- Native playback is handled by `react-native-track-player`
+- Playback is powered by `react-native-track-player`
 - `index.ts` registers the playback service
-- `src/utils/trackPlayerService.ts` keeps progress and resume position persisted
-- `App.tsx` initializes TrackPlayer, hydrates stores, restores queue, and restores playback progress
+- `src/utils/trackPlayerService.ts` persists playback progress
+- `App.tsx` sets up the player, hydrates stores, restores queue, and restores playback position
 
-## Performance Choices
+## Performance And UX Choices
 
-The app is intentionally optimized around lightweight playback and faster screen response:
+The app is intentionally tuned toward lightweight playback and faster UI response:
 
 - metadata-first loading for songs and albums
 - full playable song payload fetched on demand when the user taps play
-- Songs tab uses paginated loading on scroll instead of eager large preloads
-- Home refresh only happens on manual pull-to-refresh
-- stale async requests are ignored or aborted to avoid race conditions
-- memoized shared UI like `SongCard`, `MiniPlayer`, and image handling
-- virtualized lists with tuned `FlatList` props
-- queue updates avoid unnecessary full native queue rebuilds during normal playback
+- Songs tab paginates on scroll instead of preloading large lists
+- stale async requests are aborted or ignored to avoid race conditions
+- Home data no longer auto-refreshes in the background after initial load
+- memoized shared components like `SongCard`, `MiniPlayer`, and image handling
+- virtualized list rendering with tuned `FlatList` props
+- queue transitions avoid unnecessary native queue rebuilds
 
-## Reliability Notes
+## Reliability Improvements
 
-Recent stability work includes:
+Recent hardening work includes:
 
 - safer Home refresh logic
 - fewer false redirects to Offline on slow API responses
+- playback progress restore for the last played song
 - app-level error boundary
-- user-friendly status banners on major data-loading errors
-- playback progress persistence for restoring the last song position
+- user-friendly status banners for loading and network issues
+- cleaner handling of offline/local file playback
+
+## Responsive UI Work
+
+The latest pass also improved layout adaptation for smaller devices and varying safe areas:
+
+- player controls and artwork scale down more cleanly on short screens
+- search header and back button spacing are more consistent on narrow devices
+- playlists, queue, album details, favorites, settings, and app info use more balanced headers and spacing
+- mini player and bottom tab bar are tighter on compact layouts
+
+This makes the app behave more cleanly across a wider range of Android phone sizes. A full “all devices guaranteed” claim would still require broader manual QA across more iPhone/iPad and Android form factors.
 
 ## Project Structure
 
@@ -191,13 +200,13 @@ npm install
 npm run start
 ```
 
-### Run on Android
+### Run Android
 
 ```bash
 npm run android
 ```
 
-### Run on iOS
+### Run iOS
 
 ```bash
 npm run ios
@@ -209,7 +218,7 @@ npm run ios
 npx tsc --noEmit
 ```
 
-## Build APK
+## APK Build
 
 ### Debug APK
 
@@ -237,7 +246,7 @@ Output:
 android/app/build/outputs/apk/release/app-release.apk
 ```
 
-If you need a completely fresh native build:
+If you need a fully fresh native build:
 
 ```bash
 cd android
@@ -246,7 +255,7 @@ cd android
 
 ## Persistence
 
-AsyncStorage is used for lightweight local persistence, including:
+AsyncStorage is used for lightweight persistence, including:
 
 - queue state
 - playback progress
@@ -259,23 +268,16 @@ AsyncStorage is used for lightweight local persistence, including:
 
 ## Trade-offs
 
-- The app prioritizes a lightweight client and live API integration over deep offline catalog caching.
-- Full song and album detail payloads are fetched on demand instead of being cached aggressively.
-- Slow API responses are surfaced as retryable UI errors instead of silently forcing navigation changes.
-- Some extra library screens were added beyond the minimum assignment scope to improve usability.
+- The app prioritizes a lightweight client and live API integration over aggressive deep caching.
+- Full song and album detail payloads are fetched on demand instead of being retained broadly.
+- Slow API responses are surfaced as retryable UI issues instead of silently forcing navigation changes.
+- A few extra screens and library features were added beyond the minimum assignment scope for usability.
 
 ## Current Limitations
 
-- This project depends on a third-party public API, so uptime and response quality can vary.
-- Release-readiness for public app-store deployment would still need broader QA, crash reporting, and test coverage.
-- Some Expo dependencies remain in the project even if they are not central to runtime behavior.
-
-## Submission Checklist
-
-- GitHub repository
-- APK build
-- README with setup, architecture, and trade-offs
-- Demo video
+- The app depends on a third-party public API, so results and response times can vary.
+- It is polished for phone-sized devices first; full multi-device QA would still be needed for a stronger production-readiness claim.
+- Some Expo dependencies remain in the repo even if they are not central to the runtime feature set.
 
 ## Metadata
 

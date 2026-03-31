@@ -10,8 +10,9 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import StatusBanner from '../components/StatusBanner';
@@ -34,6 +35,8 @@ const PLAYBACK_CONTEXT_LIMIT = 30;
 
 const SearchScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
+  const { width: screenWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [songs, setSongs] = useState<SearchSong[]>([]);
   const [searchSections, setSearchSections] = useState<
@@ -599,17 +602,45 @@ const SearchScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.topSearchRow}>
-        <View style={styles.searchContainer}>
+      <View
+        style={[
+          styles.topSearchRow,
+          {
+            paddingHorizontal: screenWidth < 380 ? 14 : 18,
+            paddingTop: 8,
+            paddingBottom: 12,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.searchContainer,
+            {
+              minHeight: screenWidth < 380 ? 56 : 62,
+              borderRadius: screenWidth < 380 ? 22 : 24,
+              paddingHorizontal: screenWidth < 380 ? 12 : 16,
+            },
+          ]}
+        >
           <TouchableOpacity
-            style={styles.leftSearchControl}
+            style={[
+              styles.leftSearchControl,
+              screenWidth < 380 && styles.leftSearchControlCompact,
+            ]}
             onPress={() => navigation.navigate('Home')}
           >
-            <Text style={styles.leftSearchControlIcon}>←</Text>
+            <Text
+              style={[
+                styles.leftSearchControlIcon,
+                screenWidth < 380 && styles.leftSearchControlIconCompact,
+              ]}
+            >
+              ←
+            </Text>
           </TouchableOpacity>
           <TextInput
             autoFocus
-            style={styles.searchInput}
+            style={[styles.searchInput, screenWidth < 380 && styles.searchInputCompact]}
             placeholder="Search songs, artists..."
             placeholderTextColor="#7E7E7E"
             value={query}
@@ -621,7 +652,10 @@ const SearchScreen: React.FC = () => {
             autoCorrect={false}
           />
           <TouchableOpacity
-            style={styles.rightSearchControl}
+            style={[
+              styles.rightSearchControl,
+              screenWidth < 380 && styles.rightSearchControlCompact,
+            ]}
             onPress={() => {
               if (query.trim().length >= 2) {
                 void handleSearch(query.trim());
@@ -721,7 +755,10 @@ const SearchScreen: React.FC = () => {
                   <ActivityIndicator size="small" color="#FF8A1F" style={{ padding: 16 }} />
                 ) : null
               }
-              contentContainerStyle={styles.searchListContent}
+              contentContainerStyle={[
+                styles.searchListContent,
+                { paddingBottom: 112 + Math.max(insets.bottom - 8, 0) },
+              ]}
               ListEmptyComponent={
                 !loading ? (
                   <View style={styles.emptyContainer}>
@@ -753,7 +790,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     width: '100%',
-    height: 62,
     paddingHorizontal: 16,
     borderRadius: 24,
     borderWidth: 1.25,
@@ -761,31 +797,52 @@ const styles = StyleSheet.create({
     backgroundColor: '#F4ECE4',
   },
   leftSearchControl: {
-    width: 34,
-    height: 34,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 8,
+    marginRight: 6,
+  },
+  leftSearchControlCompact: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    marginRight: 4,
   },
   leftSearchControlIcon: {
     color: '#232323',
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '700',
+    lineHeight: 24,
+  },
+  leftSearchControlIconCompact: {
+    fontSize: 22,
+    lineHeight: 22,
   },
   searchInput: {
     flex: 1,
     color: '#232323',
-    fontSize: 34 / 2,
+    fontSize: 17,
     fontWeight: '500',
     paddingVertical: 0,
   },
+  searchInputCompact: {
+    fontSize: 16,
+  },
   rightSearchControl: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 8,
+    marginLeft: 6,
+  },
+  rightSearchControlCompact: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    marginLeft: 4,
   },
   rightSearchControlIcon: {
     color: '#FF8A1F',

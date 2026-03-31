@@ -5,8 +5,9 @@ import {
   FlatList,
   TouchableOpacity,
   StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import AppImage from '../components/AppImage';
@@ -24,6 +25,9 @@ type Nav = StackNavigationProp<RootStackParamList, 'PlaylistDetails'>;
 const PlaylistDetailsScreen: React.FC = () => {
   const route = useRoute<Route>();
   const navigation = useNavigation<Nav>();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isCompact = width < 380;
   const [statusText, setStatusText] = useState('');
 
   const playlistId = route.params.playlistId;
@@ -52,8 +56,11 @@ const PlaylistDetailsScreen: React.FC = () => {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}>
-            <Text style={styles.backIcon}>←</Text>
+          <TouchableOpacity
+            style={styles.headerIconButton}
+            onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}
+          >
+            <Text style={[styles.backIcon, isCompact && styles.backIconCompact]}>←</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Playlist</Text>
           <View style={styles.headerSpacer} />
@@ -68,8 +75,11 @@ const PlaylistDetailsScreen: React.FC = () => {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}>
-          <Text style={styles.backIcon}>←</Text>
+        <TouchableOpacity
+          style={styles.headerIconButton}
+          onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}
+        >
+          <Text style={[styles.backIcon, isCompact && styles.backIconCompact]}>←</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{playlist.name}</Text>
         <TouchableOpacity
@@ -87,7 +97,7 @@ const PlaylistDetailsScreen: React.FC = () => {
       <FlatList
         data={playlist.songs}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: 112 + insets.bottom }]}
         renderItem={({ item, index }) => {
           return (
             <View style={styles.songRow}>
@@ -146,6 +156,16 @@ const styles = StyleSheet.create({
     color: '#232323',
     fontSize: 30,
     fontWeight: '700',
+  },
+  backIconCompact: {
+    fontSize: 24,
+  },
+  headerIconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitle: {
     flex: 1,

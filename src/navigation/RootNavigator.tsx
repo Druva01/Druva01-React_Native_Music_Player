@@ -265,22 +265,24 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(0,0,0,0.05)',
   },
   bottomDockItem: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 60,
+    minWidth: 0,
     paddingBottom: 2,
   },
   bottomDockIcon: {
     color: '#9C9C9C',
-    fontSize: 24,
-    lineHeight: 26,
+    fontSize: 22,
+    lineHeight: 24,
     fontWeight: '700',
   },
   bottomDockText: {
     color: '#9C9C9C',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     marginTop: 4,
+    textAlign: 'center',
   },
   bottomDockTextActive: {
     color: '#FF8A1F',

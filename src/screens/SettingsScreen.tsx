@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { RootTabScreenNavigationProp } from '../navigation/RootNavigator';
@@ -8,14 +8,16 @@ type NavProp = RootTabScreenNavigationProp<'Settings'>;
 
 const SettingsScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => navigation.navigate('Home')}>
-          <Text style={styles.backIcon}>←</Text>
+        <TouchableOpacity style={styles.headerIconButton} onPress={() => navigation.navigate('Home')}>
+          <Text style={[styles.backIcon, isCompact && styles.backIconCompact]}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Settings</Text>
+        <Text style={[styles.headerTitle, isCompact && styles.headerTitleCompact]}>Settings</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -60,13 +62,26 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontWeight: '700',
   },
+  backIconCompact: {
+    fontSize: 24,
+  },
+  headerIconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerTitle: {
     color: '#232323',
     fontSize: 24,
     fontWeight: '800',
   },
+  headerTitleCompact: {
+    fontSize: 22,
+  },
   headerSpacer: {
-    width: 28,
+    width: 34,
   },
   content: {
     paddingHorizontal: 18,

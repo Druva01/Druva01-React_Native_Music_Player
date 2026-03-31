@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
@@ -9,19 +9,24 @@ type NavProp = StackNavigationProp<RootStackParamList, 'AppInfo'>;
 
 const AppInfoScreen: React.FC = () => {
   const navigation = useNavigation<NavProp>();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 380;
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}>
-          <Text style={styles.backIcon}>←</Text>
+        <TouchableOpacity
+          style={styles.headerIconButton}
+          onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}
+        >
+          <Text style={[styles.backIcon, isCompact && styles.backIconCompact]}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>App Info</Text>
+        <Text style={[styles.headerTitle, isCompact && styles.headerTitleCompact]}>App Info</Text>
         <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.appName}>Lokal Music</Text>
+        <Text style={[styles.appName, isCompact && styles.appNameCompact]}>Lokal Music</Text>
         <Text style={styles.version}>Version 1.0.0</Text>
         <Text style={styles.infoLine}>Built with React Native + Expo</Text>
         <Text style={styles.infoLine}>Playback powered by react-native-track-player</Text>
@@ -48,13 +53,26 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontWeight: '700',
   },
+  backIconCompact: {
+    fontSize: 24,
+  },
+  headerIconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerTitle: {
     color: '#232323',
     fontSize: 24,
     fontWeight: '800',
   },
+  headerTitleCompact: {
+    fontSize: 22,
+  },
   headerSpacer: {
-    width: 28,
+    width: 34,
   },
   card: {
     marginHorizontal: 18,
@@ -68,6 +86,9 @@ const styles = StyleSheet.create({
     color: '#232323',
     fontSize: 24,
     fontWeight: '800',
+  },
+  appNameCompact: {
+    fontSize: 22,
   },
   version: {
     color: '#7A7A7A',

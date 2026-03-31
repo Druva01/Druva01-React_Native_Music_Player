@@ -6,15 +6,15 @@ import {
   Pressable,
   Modal,
   StyleSheet,
-  Dimensions,
   ActivityIndicator,
   Share,
   PanResponder,
   GestureResponderEvent,
   LayoutChangeEvent,
+  useWindowDimensions,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import TrackPlayer, { usePlaybackState, useProgress, State } from 'react-native-track-player';
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
@@ -30,7 +30,6 @@ import { sanitizeSongTitle } from '../utils/sanitizeSongTitle';
 
 type PlayerNavProp = StackNavigationProp<RootStackParamList, 'Player'>;
 
-const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const HTML_ENTITY_MAP: Record<string, string> = {
   '&amp;': '&',
   '&quot;': '"',
@@ -61,6 +60,8 @@ const PREFERRED_AUDIO_QUALITIES = ['320kbps', '160kbps', '96kbps', '48kbps', '12
 
 const PlayerScreen: React.FC = () => {
   const navigation = useNavigation<PlayerNavProp>();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [isSeeking, setIsSeeking] = useState(false);
   const [sliderValue, setSliderValue] = useState(0);
   const [seekBarWidth, setSeekBarWidth] = useState(1);
@@ -158,10 +159,34 @@ const PlayerScreen: React.FC = () => {
     () => trackDuration || Number(currentSong?.duration) || 1,
     [currentSong?.duration, trackDuration]
   );
+  const isTightHeight = screenHeight < 720;
   const artworkSize = useMemo(
-    () => Math.min(screenWidth - 48, screenHeight * 0.42),
-    []
+    () =>
+      Math.min(
+        screenWidth - (isTightHeight ? 72 : 48),
+        screenHeight * (isTightHeight ? 0.3 : 0.42)
+      ),
+    [isTightHeight, screenHeight, screenWidth]
   );
+  const isCompactLayout = screenWidth < 380 || screenHeight < 760;
+  const topIconFontSize = isCompactLayout ? 24 : 28;
+  const topButtonSize = isCompactLayout ? 38 : 42;
+  const titleFontSize = useMemo(() => {
+    if (isTightHeight) return screenWidth < 360 ? 28 : 32;
+    if (screenWidth < 360) return 34;
+    if (screenWidth < 420) return 42;
+    return 52;
+  }, [isTightHeight, screenWidth]);
+  const artistFontSize = isTightHeight ? 16 : isCompactLayout ? 18 : 20;
+  const transportButtonSize = isTightHeight ? 42 : isCompactLayout ? 50 : 58;
+  const transportIconFontSize = isTightHeight ? 18 : isCompactLayout ? 22 : 28;
+  const playButtonSize = isTightHeight ? 64 : isCompactLayout ? 74 : 82;
+  const playIconSize = isTightHeight ? 24 : isCompactLayout ? 28 : 32;
+  const utilityButtonSize = isTightHeight ? 40 : isCompactLayout ? 46 : 54;
+  const utilityIconSize = isTightHeight ? 20 : isCompactLayout ? 24 : 28;
+  const seekThumbSize = isCompactLayout ? 28 : 34;
+  const seekTrackHeight = isCompactLayout ? 12 : 14;
+  const playerBottomInset = Math.max(insets.bottom, 18);
   const displayedPosition = isSeeking ? sliderValue : Number.isFinite(position) ? position : 0;
   const progressRatio =
     totalDuration > 0 ? Math.max(0, Math.min(displayedPosition / totalDuration, 1)) : 0;
@@ -480,127 +505,266 @@ const PlayerScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.topBar}>
-        <TouchableOpacity
-          style={styles.topIconButton}
-          onPress={handleClosePlayer}
+      <View
+        style={[
+          styles.playerContent,
+          { paddingBottom: playerBottomInset + (isTightHeight ? 10 : isCompactLayout ? 14 : 24) },
+        ]}
+      >
+        <View
+          style={[
+            styles.topBar,
+            {
+              paddingHorizontal: isCompactLayout ? 16 : 20,
+              paddingBottom: isTightHeight ? 10 : 18,
+            },
+          ]}
         >
-          <Text style={styles.topIcon}>←</Text>
-        </TouchableOpacity>
-        <View style={styles.topActions}>
           <TouchableOpacity
-            style={styles.topIconButton}
+            style={[styles.topIconButton, { width: topButtonSize, height: topButtonSize, borderRadius: topButtonSize / 2 }]}
+            onPress={handleClosePlayer}
+          >
+            <Text style={[styles.topIcon, { fontSize: topIconFontSize }]}>←</Text>
+          </TouchableOpacity>
+          <View style={styles.topActions}>
+            <TouchableOpacity
+              style={[styles.topIconButton, { width: topButtonSize, height: topButtonSize, borderRadius: topButtonSize / 2 }]}
+              onPress={handleDownload}
+              disabled={isDownloading}
+            >
+              {isDownloading ? (
+                <ActivityIndicator size="small" color="#FF8A1F" />
+              ) : (
+                <Text
+                  style={[
+                    styles.topIcon,
+                    { fontSize: topIconFontSize },
+                    isDownloaded && styles.topIconSuccess,
+                  ]}
+                >
+                  {isDownloaded ? '✓' : '⤓'}
+                </Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.topIconButton, { width: topButtonSize, height: topButtonSize, borderRadius: topButtonSize / 2 }]}
+              onPress={() => navigation.navigate('Queue' as never)}
+            >
+              <Text style={[styles.topIcon, { fontSize: topIconFontSize }]}>☰</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.topIconButton, { width: topButtonSize, height: topButtonSize, borderRadius: topButtonSize / 2 }]}
+              onPress={() => setIsOptionsVisible(true)}
+            >
+              <Text style={[styles.topIcon, { fontSize: topIconFontSize }]}>⋯</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View
+          style={[
+            styles.artworkContainer,
+            {
+              marginTop: isTightHeight ? 2 : 8,
+              marginBottom: isTightHeight ? 12 : isCompactLayout ? 16 : 20,
+            },
+          ]}
+        >
+          <AppImage
+            uri={imageUrl}
+            style={[styles.artwork, { width: artworkSize, height: artworkSize }]}
+          />
+        </View>
+
+        <View style={styles.infoContainer}>
+          <Text
+            style={[
+              styles.songName,
+              {
+                fontSize: titleFontSize,
+                lineHeight: isTightHeight ? titleFontSize + 6 : titleFontSize + 10,
+                marginBottom: isTightHeight ? 4 : 8,
+              },
+            ]}
+            numberOfLines={isTightHeight ? 1 : 2}
+          >
+            {sanitizeSongTitle(currentSong.name)}
+          </Text>
+          <Text style={[styles.artistName, { fontSize: artistFontSize }]} numberOfLines={1}>
+            {artistNames}
+          </Text>
+        </View>
+
+        <View style={[styles.divider, { marginTop: isTightHeight ? 10 : isCompactLayout ? 14 : 20 }]} />
+
+        <View style={[styles.seekContainer, { marginTop: isTightHeight ? 6 : isCompactLayout ? 10 : 14 }]}>
+          <View
+            style={styles.seekBarHitbox}
+            onLayout={handleSeekBarLayout}
+            onStartShouldSetResponder={() => true}
+            onResponderRelease={handleSeekBarPress}
+          >
+            <View
+              style={[styles.seekBarTrack, { height: seekTrackHeight }]}
+              {...seekPanResponder.panHandlers}
+            >
+              <View
+                style={[
+                  styles.seekBarProgress,
+                  { width: `${progressRatio * 100}%`, height: seekTrackHeight },
+                ]}
+              />
+              <View
+                style={[
+                  styles.seekBarThumb,
+                  {
+                    left: `${progressRatio * 100}%`,
+                    width: seekThumbSize,
+                    height: seekThumbSize,
+                    borderRadius: seekThumbSize / 2,
+                    marginLeft: -seekThumbSize / 2,
+                    top: -(seekThumbSize - seekTrackHeight) / 2,
+                  },
+                ]}
+              />
+            </View>
+          </View>
+          <View style={styles.timeContainer}>
+            <Text style={[styles.timeText, isCompactLayout && styles.timeTextCompact]}>
+              {formatTime(displayedPosition)}
+            </Text>
+            <Text style={[styles.timeText, isCompactLayout && styles.timeTextCompact]}>
+              {formatTime(totalDuration)}
+            </Text>
+          </View>
+        </View>
+
+        <View
+          style={[
+            styles.transportRow,
+            {
+              marginTop: isTightHeight ? 6 : isCompactLayout ? 10 : 14,
+              paddingHorizontal: isCompactLayout ? 2 : 10,
+              marginHorizontal: isCompactLayout ? 10 : 18,
+            },
+          ]}
+        >
+          <TouchableOpacity
+            onPress={handlePrev}
+            style={[styles.smallControl, { width: transportButtonSize, height: transportButtonSize }]}
+          >
+            <Text style={[styles.smallControlIcon, { fontSize: transportIconFontSize }]}>|◀</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => void handleSeekBy(-10)}
+            style={[styles.smallControl, { width: transportButtonSize, height: transportButtonSize }]}
+          >
+            <Text style={[styles.smallControlIcon, { fontSize: isCompactLayout ? 20 : 24 }]}>↺10</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.playButton,
+              { width: playButtonSize, height: playButtonSize, borderRadius: playButtonSize / 2 },
+            ]}
+            onPress={handlePlayPause}
+          >
+            <Text style={[styles.playButtonText, { fontSize: playIconSize }]}>
+              {isPlaying ? '❚❚' : '▶'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => void handleSeekBy(10)}
+            style={[styles.smallControl, { width: transportButtonSize, height: transportButtonSize }]}
+          >
+            <Text style={[styles.smallControlIcon, { fontSize: isCompactLayout ? 20 : 24 }]}>10↻</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleNext}
+            style={[styles.smallControl, { width: transportButtonSize, height: transportButtonSize }]}
+          >
+            <Text style={[styles.smallControlIcon, { fontSize: transportIconFontSize }]}>▶|</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View
+          style={[
+            styles.utilityRow,
+            {
+              marginTop: isTightHeight ? 10 : isCompactLayout ? 16 : 24,
+              paddingHorizontal: isCompactLayout ? 10 : 26,
+            },
+          ]}
+        >
+          <TouchableOpacity
+            onPress={() => void handleToggleFavorite()}
+            style={[styles.utilityButton, { width: utilityButtonSize, height: utilityButtonSize, borderRadius: utilityButtonSize / 2 }]}
+          >
+            <Text
+              style={[
+                styles.utilityIcon,
+                { fontSize: utilityIconSize },
+                isFavorite && styles.utilityIconActive,
+              ]}
+            >
+              {isFavorite ? '♥' : '♡'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleShuffle}
+            style={[styles.utilityButton, { width: utilityButtonSize, height: utilityButtonSize, borderRadius: utilityButtonSize / 2 }]}
+          >
+            <Text
+              style={[
+                styles.utilityIcon,
+                { fontSize: utilityIconSize },
+                shuffleMode && styles.utilityIconActive,
+              ]}
+            >
+              ⇄
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleRepeat}
+            style={[styles.utilityButton, { width: utilityButtonSize, height: utilityButtonSize, borderRadius: utilityButtonSize / 2 }]}
+          >
+            <Text
+              style={[
+                styles.utilityIcon,
+                { fontSize: utilityIconSize },
+                repeatMode !== 'off' && styles.utilityIconActive,
+              ]}
+            >
+              {repeatMode === 'one' ? '1↻' : '↻'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
             onPress={handleDownload}
+            style={[styles.utilityButton, { width: utilityButtonSize, height: utilityButtonSize, borderRadius: utilityButtonSize / 2 }]}
             disabled={isDownloading}
           >
             {isDownloading ? (
               <ActivityIndicator size="small" color="#FF8A1F" />
             ) : (
-              <Text style={[styles.topIcon, isDownloaded && styles.topIconSuccess]}>
+              <Text
+                style={[
+                  styles.utilityIcon,
+                  { fontSize: utilityIconSize },
+                  isDownloaded && styles.utilityIconSuccess,
+                ]}
+              >
                 {isDownloaded ? '✓' : '⤓'}
               </Text>
             )}
           </TouchableOpacity>
           <TouchableOpacity
-            style={styles.topIconButton}
             onPress={() => navigation.navigate('Queue' as never)}
+            style={[styles.utilityButton, { width: utilityButtonSize, height: utilityButtonSize, borderRadius: utilityButtonSize / 2 }]}
           >
-            <Text style={styles.topIcon}>☰</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.topIconButton}
-            onPress={() => setIsOptionsVisible(true)}
-          >
-            <Text style={styles.topIcon}>⋯</Text>
+            <Text style={[styles.utilityIcon, { fontSize: utilityIconSize }]}>☰</Text>
           </TouchableOpacity>
         </View>
+        {statusMessage ? <Text style={styles.statusMessage}>{statusMessage}</Text> : null}
       </View>
-
-      <View style={styles.artworkContainer}>
-        <AppImage
-          uri={imageUrl}
-          style={[styles.artwork, { width: artworkSize, height: artworkSize }]}
-        />
-      </View>
-
-      <View style={styles.infoContainer}>
-        <Text style={styles.songName} numberOfLines={1}>
-          {sanitizeSongTitle(currentSong.name)}
-        </Text>
-        <Text style={styles.artistName} numberOfLines={1}>
-          {artistNames}
-        </Text>
-      </View>
-
-      <View style={styles.divider} />
-
-      <View style={styles.seekContainer}>
-        <View
-          style={styles.seekBarHitbox}
-          onLayout={handleSeekBarLayout}
-          onStartShouldSetResponder={() => true}
-          onResponderRelease={handleSeekBarPress}
-        >
-          <View style={styles.seekBarTrack} {...seekPanResponder.panHandlers}>
-            <View style={[styles.seekBarProgress, { width: `${progressRatio * 100}%` }]} />
-            <View style={[styles.seekBarThumb, { left: `${progressRatio * 100}%` }]} />
-          </View>
-        </View>
-        <View style={styles.timeContainer}>
-          <Text style={styles.timeText}>{formatTime(displayedPosition)}</Text>
-          <Text style={styles.timeText}>{formatTime(totalDuration)}</Text>
-        </View>
-      </View>
-
-      <View style={styles.transportRow}>
-        <TouchableOpacity onPress={handlePrev} style={styles.smallControl}>
-          <Text style={styles.smallControlIcon}>|◀</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => void handleSeekBy(-10)} style={styles.smallControl}>
-          <Text style={styles.smallControlIcon}>↺10</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.playButton} onPress={handlePlayPause}>
-          <Text style={styles.playButtonText}>{isPlaying ? '❚❚' : '▶'}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => void handleSeekBy(10)} style={styles.smallControl}>
-          <Text style={styles.smallControlIcon}>10↻</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={handleNext} style={styles.smallControl}>
-          <Text style={styles.smallControlIcon}>▶|</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.utilityRow}>
-        <TouchableOpacity onPress={() => void handleToggleFavorite()} style={styles.utilityButton}>
-          <Text style={[styles.utilityIcon, isFavorite && styles.utilityIconActive]}>
-            {isFavorite ? '♥' : '♡'}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={handleShuffle} style={styles.utilityButton}>
-          <Text style={[styles.utilityIcon, shuffleMode && styles.utilityIconActive]}>⇄</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={handleRepeat} style={styles.utilityButton}>
-          <Text style={[styles.utilityIcon, repeatMode !== 'off' && styles.utilityIconActive]}>
-            {repeatMode === 'one' ? '1↻' : '↻'}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={handleDownload} style={styles.utilityButton} disabled={isDownloading}>
-          {isDownloading ? (
-            <ActivityIndicator size="small" color="#FF8A1F" />
-          ) : (
-            <Text style={[styles.utilityIcon, isDownloaded && styles.utilityIconSuccess]}>
-              {isDownloaded ? '✓' : '⤓'}
-            </Text>
-          )}
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => navigation.navigate('Queue' as never)}
-          style={styles.utilityButton}
-        >
-          <Text style={styles.utilityIcon}>☰</Text>
-        </TouchableOpacity>
-      </View>
-      {statusMessage ? <Text style={styles.statusMessage}>{statusMessage}</Text> : null}
 
       <Modal
         visible={isOptionsVisible}
@@ -703,13 +867,15 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F5F5F5',
   },
+  playerContent: {
+    flex: 1,
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingTop: 6,
-    paddingBottom: 18,
   },
   topActions: {
     flexDirection: 'row',
@@ -733,8 +899,6 @@ const styles = StyleSheet.create({
   },
   artworkContainer: {
     alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 20,
   },
   artwork: {
     borderRadius: 36,
@@ -745,14 +909,11 @@ const styles = StyleSheet.create({
   },
   songName: {
     color: '#1E1E1E',
-    fontSize: 52,
     fontWeight: '800',
-    marginBottom: 8,
     textAlign: 'center',
   },
   artistName: {
     color: '#4D4D4D',
-    fontSize: 20,
     textAlign: 'center',
   },
   divider: {
@@ -772,25 +933,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   seekBarTrack: {
-    height: 14,
     borderRadius: 999,
     backgroundColor: '#DEDEDE',
     overflow: 'visible',
     justifyContent: 'center',
   },
   seekBarProgress: {
-    height: 14,
     borderRadius: 999,
     backgroundColor: '#FF8A1F',
   },
   seekBarThumb: {
     position: 'absolute',
-    width: 34,
-    height: 34,
-    borderRadius: 17,
     backgroundColor: '#FF8A1F',
-    marginLeft: -17,
-    top: -10,
   },
   timeContainer: {
     flexDirection: 'row',
@@ -802,36 +956,29 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
   },
+  timeTextCompact: {
+    fontSize: 14,
+  },
   transportRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginHorizontal: 18,
-    marginTop: 14,
-    paddingHorizontal: 10,
   },
   smallControl: {
-    width: 58,
-    height: 58,
     alignItems: 'center',
     justifyContent: 'center',
   },
   smallControlIcon: {
     color: '#232323',
-    fontSize: 28,
     fontWeight: '800',
   },
   playButton: {
-    width: 82,
-    height: 82,
-    borderRadius: 41,
     backgroundColor: '#FF8A1F',
     alignItems: 'center',
     justifyContent: 'center',
   },
   playButtonText: {
     color: '#FFFFFF',
-    fontSize: 32,
     fontWeight: '800',
     marginLeft: 2,
   },
@@ -843,15 +990,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 26,
   },
   utilityButton: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
     alignItems: 'center',
     justifyContent: 'center',
   },
   utilityIcon: {
     color: '#232323',
-    fontSize: 28,
     fontWeight: '700',
   },
   utilityIconActive: {
